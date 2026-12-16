@@ -8,6 +8,12 @@ const { collectSignPaths, afterPack } = require("../build/adhoc-sign");
 
 test("windows install is per-user and does not request elevation", function () {
   assert.equal(pkg.build.win.requestedExecutionLevel, "asInvoker");
+  assert.equal(pkg.author.name, "Trust Gem (Shunya Bots)");
+  assert.equal(pkg.description, "Jal voice and screen desktop agent");
+  assert.equal(pkg.build.copyright, "Copyright © 2026 Trust Gem (Shunya Bots)");
+  assert.equal(pkg.build.compression, "normal");
+  assert.equal(pkg.build.nsis.packElevateHelper, false);
+  assert.equal(/upx/i.test(pkg.scripts["dist:win"]), false);
   const targets = pkg.build.win.target.map(function (target) { return target.target; });
   assert.deepEqual(targets, ["nsis", "portable", "zip"]);
   assert.equal(pkg.build.nsis.oneClick, true);
@@ -22,6 +28,19 @@ test("windows install is per-user and does not request elevation", function () {
   assert.equal(pkg.build.zip, undefined);
   assert.match(pkg.scripts["dist:win"], /nsis portable zip/);
   assert.match(pkg.scripts["dist:win"], /rename-win-zip/);
+});
+
+test("windows input is not a native key hook", function () {
+  const main = fs.readFileSync(path.join(__dirname, "../src/main.js"), "utf8");
+  const executor = fs.readFileSync(path.join(__dirname, "../src/executor.js"), "utf8");
+  const deps = Object.assign({}, pkg.dependencies, pkg.devDependencies);
+  assert.match(main, /globalShortcut\.register\("Control\+Shift\+J"/);
+  assert.equal(executor.includes("SetWindowsHookEx"), false);
+  assert.equal(executor.includes("uiohook"), false);
+  assert.equal(executor.includes("robotjs"), false);
+  for (const name of ["uiohook-napi", "robotjs", "@nut-tree/nut-js", "nut.js"]) {
+    assert.equal(Object.prototype.hasOwnProperty.call(deps, name), false, name);
+  }
 });
 
 test("windows zip is renamed to the release filename", async function () {
@@ -83,6 +102,18 @@ test("ad-hoc sign order is inside out and skips non-code", function () {
   assert.ok(at("/MacOS/Jal") < at("/Jal.app"));
   assert.equal(signed.at(-1), app);
   assert.equal(signed.some(function (item) { return item.endsWith("Info.plist") || item.endsWith("Current"); }), false);
+});
+
+test("releases record Defender scans and SHA-256 sums", function () {
+  const root = path.join(__dirname, "../..");
+  const release = fs.readFileSync(path.join(root, ".github/workflows/release.yml"), "utf8");
+  const scan = fs.readFileSync(path.join(root, "scripts/defender-scan.ps1"), "utf8");
+  assert.match(release, /SHA256SUMS\.txt/);
+  assert.match(release, /defender-scan\.ps1/);
+  assert.match(release, /RequireOneClean/);
+  assert.match(scan, /SignatureUpdate/);
+  assert.match(scan, /-Scan -ScanType 3 -File/);
+  assert.match(scan, /DisableRemediation/);
 });
 
 test("ad-hoc sign hook does nothing off macOS", async function () {

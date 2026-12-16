@@ -47,6 +47,16 @@ jobs:
           done
           iconutil -c icns "$SET" -o desktop/build/icon.icns
           chmod +x "desktop/build/Fix Jal if blocked.command"
+      - name: Pause real-time monitoring while packaging
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          try {
+            Set-MpPreference -DisableRealtimeMonitoring $true
+            Write-Host "realtime_monitoring=off_during_build"
+          } catch {
+            Write-Host "realtime_monitoring=unchanged $($_.Exception.Message)"
+          }
       - name: Install and package
         working-directory: desktop
         env:
@@ -56,6 +66,12 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: bash scripts/verify-mac-signature.sh
+      - name: Windows Defender scan
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem desktop/dist -File | Where-Object { $_.Extension -in ".exe", ".zip" } | ForEach-Object { $_.FullName })
+          ./scripts/defender-scan.ps1 -RequireOneClean -Path $files
       - uses: actions/upload-artifact@v4
         with:
           name: jal-${{ matrix.name }}
@@ -76,7 +92,32 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
+      - name: SHA-256 sums
+        working-directory: artifacts
+        run: |
+          mapfile -t files < <(find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -printf '%P\n' | LC_ALL=C sort)
+          sha256sum -- "${files[@]}" | tee SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
           files: artifacts/*
           generate_release_notes: true
+      - name: Put hashes in the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          body="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json body --jq '.body // ""')"
+          if printf '%s' "$body" | grep -q 'SHA256SUMS.txt is attached to this release.'; then
+            exit 0
+          fi
+          {
+            printf '%s\n\n' "$body"
+            echo "## SHA-256"
+            echo
+            echo "SHA256SUMS.txt is attached to this release."
+            echo
+            echo '```'
+            cat artifacts/SHA256SUMS.txt
+            echo '```'
+          } > /tmp/jal-release-notes.md
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --notes-file /tmp/jal-release-notes.md

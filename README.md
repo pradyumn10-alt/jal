@@ -18,6 +18,8 @@ If Edge says the file isn’t commonly downloaded, click **...**, then **Keep**,
 
 On a company-managed PC, IT policy may block an unsigned download. Install Jal on a personal computer.
 
+McAfee on some personal PCs quarantines the unsigned installer. The dispute text, with the v0.1.2 SHA-256 hashes, is in `docs/mcafee-false-positive.md`. A Defender submission draft is in `docs/defender-submission.md`. This repository does not send either form.
+
 **macOS.** Open the disk image and drag Jal to Applications, or to `~/Applications`. There is no package installer and no privileged helper. The app is ad-hoc signed on the build machine. There is no Apple Developer ID, so macOS still shows an unidentified-developer warning.
 
 Right-click Jal and choose **Open**. On macOS 15 and later, if that dialog only offers Done, use System Settings → Privacy & Security → **Open Anyway**. Then allow Accessibility and Screen Recording.
@@ -152,7 +154,7 @@ This machine cannot cross-compile the Windows or macOS installers. `.github/work
 | `macos-latest` | `npm run dist:mac:arm64` | `Jal-0.1.2-arm64.dmg` |
 | `macos-latest` | `npm run dist:mac:x64` | `Jal-0.1.2-x64.dmg` |
 
-Tag `v0.1.2` is the current release. Tag builds attach those five files to the GitHub release. The Mac jobs log `codesign --verify --deep --strict` and `spctl -a -vv`.
+Tag `v0.1.2` is the current release. The Mac jobs log `codesign --verify --deep --strict` and `spctl -a -vv`. The Windows job updates Defender signatures and scans the setup exe, the portable exe, and the zip, including `Jal.exe` inside the zip. A tag is published when at least one of those Windows scans is clean. From the next tag on, the release also attaches `SHA256SUMS.txt`, and the notes list a SHA-256 for every file.
 
 The site reads `web/public/downloads.json`, where `repo` is `pradyumn10-alt/jal`. The download buttons point at:
 

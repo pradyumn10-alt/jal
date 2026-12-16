@@ -3,8 +3,10 @@
  * Copyright 2026 Shunya Bots
  * SPDX-License-Identifier: Apache-2.0
  *
- * Windows uses SendInput through PowerShell. macOS uses System Events,
- * which needs Accessibility. Linux uses xdotool when it is installed.
+ * Windows uses SendInput through PowerShell for a click or key the user
+ * already confirmed. It does not install a keyboard hook. Hotkeys are
+ * Electron globalShortcut in main.js. macOS uses System Events, which
+ * needs Accessibility. Linux uses xdotool when it is installed.
  */
 
 const { spawn } = require("child_process");

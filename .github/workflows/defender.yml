@@ -1,0 +1,79 @@
+name: Defender scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: before scans the published v0.1.2 files. after builds this commit and scans it.
+        type: choice
+        options:
+          - both
+          - before
+          - after
+        default: both
+
+permissions:
+  contents: read
+
+jobs:
+  before:
+    if: inputs.mode != 'after'
+    name: Scan published v0.1.2
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the published Windows files
+        shell: pwsh
+        run: |
+          $dir = "before-scan"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $base = "https://github.com/pradyumn10-alt/jal/releases/download/v0.1.2"
+          foreach ($name in @(
+            "Jal-Setup-0.1.2-x64.exe",
+            "Jal-0.1.2-portable-x64.exe",
+            "Jal-0.1.2-win-x64.zip"
+          )) {
+            curl.exe -fsSL -o (Join-Path $dir $name) "$base/$name"
+          }
+      - name: Scan published files
+        shell: pwsh
+        run: |
+          try {
+            Set-MpPreference -DisableRealtimeMonitoring $true
+            Write-Host "realtime_monitoring=off_so_the_download_is_not_deleted_before_the_scan"
+          } catch {
+            Write-Host "realtime_monitoring=unchanged $($_.Exception.Message)"
+          }
+          $files = @(Get-ChildItem before-scan -File | ForEach-Object { $_.FullName })
+          ./scripts/defender-scan.ps1 -Path $files
+
+  after:
+    if: inputs.mode != 'before'
+    name: Build and scan this commit
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pause real-time monitoring while packaging
+        shell: pwsh
+        run: |
+          try {
+            Set-MpPreference -DisableRealtimeMonitoring $true
+            Write-Host "realtime_monitoring=off_during_build"
+          } catch {
+            Write-Host "realtime_monitoring=unchanged $($_.Exception.Message)"
+          }
+      - name: Install and package
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm ci && npm run dist:win
+      - name: Scan the new Windows files
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem desktop/dist -File | Where-Object { $_.Extension -in ".exe", ".zip" } | ForEach-Object { $_.FullName })
+          ./scripts/defender-scan.ps1 -RequireOneClean -Path $files

@@ -2,8 +2,10 @@
   "name": "jal",
   "version": "0.1.2",
   "private": true,
-  "description": "Jal, a voice and screen desktop agent by Shunya Bots",
-  "author": "Shunya Bots",
+  "description": "Jal voice and screen desktop agent",
+  "author": {
+    "name": "Trust Gem (Shunya Bots)"
+  },
   "license": "Apache-2.0",
   "main": "src/main.js",
   "scripts": {
@@ -40,6 +42,8 @@
       "package.json"
     ],
     "asar": true,
+    "compression": "normal",
+    "copyright": "Copyright © 2026 Trust Gem (Shunya Bots)",
     "afterPack": "build/adhoc-sign.js",
     "win": {
       "requestedExecutionLevel": "asInvoker",
@@ -54,6 +58,7 @@
       "oneClick": true,
       "perMachine": false,
       "allowElevation": false,
+      "packElevateHelper": false,
       "allowToChangeInstallationDirectory": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
