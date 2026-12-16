@@ -11,6 +11,11 @@ on:
           - before
           - after
         default: both
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/defender.yml"
+      - "scripts/defender-scan.ps1"
 
 permissions:
   contents: read
