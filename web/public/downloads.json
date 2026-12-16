@@ -1,6 +1,6 @@
 {
   "version": "0.1.0",
-  "repo": "",
+  "repo": "pradyumn10-alt/jal",
   "files": {
     "win64": "Jal-Setup-0.1.0-x64.exe",
     "macArm64": "Jal-0.1.0-arm64.dmg",

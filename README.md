@@ -1,8 +1,8 @@
 # Jal
 
-Jal is a free voice and screen agent for Windows and macOS, by Shunya Bots. You talk or type. Jal looks at the screen, moves a water pointer, clicks and types, and speaks back. It asks before it sends, deletes, pays, or types a password.
+Jal is a free, open-source alternative to OpenAI Skydive for Windows and macOS, by Shunya Bots. You talk or type. Jal looks at the screen, moves a water pointer, clicks and types, and speaks back. It asks before it sends, deletes, pays, or types a password.
 
-The site is meant to be served at [jal.shunyabots.com](https://jal.shunyabots.com). This repository does not deploy it and does not change DNS.
+The public source and the Windows and macOS installers are at [github.com/pradyumn10-alt/jal](https://github.com/pradyumn10-alt/jal). The site is meant to be served at [jal.shunyabots.com](https://jal.shunyabots.com). This repository does not deploy it and does not change DNS. The licence is Apache-2.0.
 
 ## Why Electron
 
@@ -126,11 +126,9 @@ This machine cannot cross-compile the Windows or macOS installers. `.github/work
 
 Push a tag `v0.1.0` on GitHub, or run the workflow by hand. Tag builds attach the three files to the GitHub release. `CSC_IDENTITY_AUTO_DISCOVERY` is false, so the Mac build stays unsigned.
 
-The site reads `web/public/downloads.json`. Set `repo` to `owner/name` after the GitHub repo exists. Buttons then point at:
+The site reads `web/public/downloads.json`, where `repo` is `pradyumn10-alt/jal`. The download buttons point at:
 
-`https://github.com/<owner>/<name>/releases/download/v0.1.0/<file>`
-
-Until `repo` is set, the buttons jump to the build notes on the page.
+`https://github.com/pradyumn10-alt/jal/releases/download/v0.1.0/<file>`
 
 CI (`.github/workflows/ci.yml`) runs `npm test` in `desktop/` and `node web/build.mjs` on Ubuntu.
 
