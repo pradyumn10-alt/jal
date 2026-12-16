@@ -27,12 +27,12 @@ Jal is a free, open-source voice and screen assistant for Windows. You talk or t
 - Dry run by default, with a confirmation step before risky actions
 - Emergency stop: Ctrl+Shift+Esc
 - Gemini, Groq, or a local Ollama / LM Studio model
-- Voice in through Groq Whisper or a local Whisper server
+- Voice in through Gemini when a Gemini key is set, otherwise Groq Whisper or a local Whisper server
 - No account, no telemetry, and no administrator install
 
 ## Generative AI disclosure
 
-Jal uses generative AI. The user chooses the provider. A request can include one screenshot of the desktop and the user’s words. That content is sent to Google Gemini or Groq when those providers are selected, or to a model running on the user’s own computer (Ollama or LM Studio). Voice audio is sent to Groq Whisper when a Groq key is set, otherwise to a local Whisper server. Jal does not train a model of its own. Replies can be wrong. Risky actions wait for confirmation, and Ctrl+Shift+Esc aborts the turn. Inappropriate output can be reported at https://github.com/pradyumn10-alt/jal/issues
+Jal uses generative AI. The user chooses the provider. A request can include one screenshot of the desktop and the user’s words. That content is sent to Google Gemini or Groq when those providers are selected, or to a model running on the user’s own computer (Ollama or LM Studio). Voice audio is sent to Gemini when a Gemini key is set. If there is no Gemini key, it goes to Groq Whisper when a Groq key is set, otherwise to a local Whisper server. Jal does not train a model of its own. Replies can be wrong. Risky actions wait for confirmation, and Ctrl+Shift+Esc aborts the turn. Inappropriate output can be reported at https://github.com/pradyumn10-alt/jal/issues
 
 ## Notes for certification
 

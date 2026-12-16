@@ -32,9 +32,13 @@ test("windows install is per-user and does not request elevation", function () {
 
 test("windows input is not a native key hook", function () {
   const main = fs.readFileSync(path.join(__dirname, "../src/main.js"), "utf8");
+  const shortcuts = fs.readFileSync(path.join(__dirname, "../src/shortcuts.js"), "utf8");
   const executor = fs.readFileSync(path.join(__dirname, "../src/executor.js"), "utf8");
   const deps = Object.assign({}, pkg.dependencies, pkg.devDependencies);
-  assert.match(main, /globalShortcut\.register\("Control\+Shift\+J"/);
+  assert.match(main, /registerAppShortcuts\(globalShortcut/);
+  assert.match(shortcuts, /Control\+Shift\+J/);
+  assert.match(shortcuts, /Control\+`/);
+  assert.equal(main.includes("SetWindowsHookEx"), false);
   assert.equal(executor.includes("SetWindowsHookEx"), false);
   assert.equal(executor.includes("uiohook"), false);
   assert.equal(executor.includes("robotjs"), false);

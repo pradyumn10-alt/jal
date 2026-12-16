@@ -10,8 +10,15 @@ const dry = document.getElementById("dry");
 const guide = document.getElementById("guide");
 const review = document.getElementById("review");
 const pair = document.getElementById("pair");
-let listening = false;
-let recognition = null;
+const HINT = "Hold Talk to speak. Ctrl+` starts; press it again to send.";
+let phase = "idle";
+let session = 0;
+let holding = false;
+let recorder = null;
+let streamRef = null;
+let stopWait = null;
+let chunks = [];
+let capTimer = null;
 
 function render(state) {
   if (!state) return;
@@ -89,65 +96,195 @@ function speak(text) {
 window.jal.on("status", showStatus);
 window.jal.on("say", speak);
 window.jal.on("state", render);
-window.jal.on("talk-toggle", function () { toggleTalk(); });
 
-function browserListen() {
-  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Speech) return false;
-  if (!recognition) {
-    recognition = new Speech();
-    recognition.lang = "en-US";
-    recognition.interimResults = true;
-    recognition.onresult = function (event) {
-      let text = "";
-      for (let i = 0; i < event.results.length; i += 1) text += event.results[i][0].transcript;
-      heardEl.textContent = text;
-      if (event.results[event.results.length - 1].isFinal) submit(text);
-    };
-    recognition.onend = function () { listening = false; document.getElementById("talk").textContent = "Talk"; };
-    recognition.onerror = function () { listening = false; };
+function visibleError(err) {
+  const raw = (err && err.message) || "Transcription failed. Type it instead.";
+  return raw.replace(/^Error invoking remote method '[^']+': /, "") || "Transcription failed. Type it instead.";
+}
+
+function micMessage(err) {
+  const name = err && err.name;
+  if (name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError") {
+    return "Microphone blocked. Allow Jal to use the microphone, or type instead.";
   }
-  recognition.start();
-  return true;
+  if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+    return "No microphone found. Plug one in, or type instead.";
+  }
+  return (err && err.message) || "Microphone unavailable. Type instead.";
 }
 
-async function recordOnce() {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  const recorder = new MediaRecorder(stream);
-  const chunks = [];
-  recorder.ondataavailable = function (event) { if (event.data.size) chunks.push(event.data); };
-  const stopped = new Promise(function (resolve) { recorder.onstop = resolve; });
-  recorder.start();
-  await new Promise(function (resolve) { setTimeout(resolve, 4000); });
-  recorder.stop();
-  await stopped;
-  stream.getTracks().forEach(function (track) { track.stop(); });
-  const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
-  const bytes = Array.from(new Uint8Array(await blob.arrayBuffer()));
-  const text = await window.jal.transcribe(bytes, blob.type || "audio/webm");
-  if (text) submit(text);
-  else heardEl.textContent = "I didn't catch that. Type it instead.";
+function setTalking(on) {
+  const button = document.getElementById("talk");
+  button.textContent = on ? "Listening" : "Talk";
+  button.setAttribute("aria-pressed", on ? "true" : "false");
 }
 
-async function toggleTalk() {
-  if (listening && recognition) {
-    recognition.stop();
-    listening = false;
+function clearCap() {
+  if (capTimer) clearTimeout(capTimer);
+  capTimer = null;
+}
+
+async function startTalk(viaShortcut) {
+  if (phase !== "idle") return;
+  const id = session + 1;
+  session = id;
+  phase = "starting";
+  setTalking(true);
+  heardEl.textContent = viaShortcut ? "Listening… press the shortcut again to send." : "Listening… release to send.";
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (err) {
+    if (id !== session) return;
+    phase = "idle";
+    setTalking(false);
+    heardEl.textContent = micMessage(err);
     return;
   }
-  listening = true;
-  document.getElementById("talk").textContent = "Listening";
-  heardEl.textContent = "Listening…";
-  if (browserListen()) return;
+  if (id !== session || phase !== "starting") {
+    stream.getTracks().forEach(function (track) { track.stop(); });
+    return;
+  }
+  let rec;
   try {
-    await recordOnce();
+    const preferred = "audio/webm;codecs=opus";
+    const mime = window.MediaRecorder && MediaRecorder.isTypeSupported(preferred) ? preferred : "";
+    rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
   } catch (err) {
-    heardEl.textContent = err.message || "Microphone unavailable. Type instead.";
+    stream.getTracks().forEach(function (track) { track.stop(); });
+    if (id !== session) return;
+    phase = "idle";
+    setTalking(false);
+    heardEl.textContent = "This app can't record audio. Type instead.";
+    return;
+  }
+  chunks = [];
+  rec.ondataavailable = function (event) {
+    if (event.data && event.data.size) chunks.push(event.data);
+  };
+  stopWait = new Promise(function (resolve) { rec.onstop = resolve; });
+  rec.start(250);
+  recorder = rec;
+  streamRef = stream;
+  phase = "recording";
+  clearCap();
+  capTimer = setTimeout(function () { finishTalk(false); }, 20000);
+}
+
+async function finishTalk(cancel) {
+  if (phase === "idle" || phase === "transcribing") return;
+  const started = phase;
+  const id = session;
+  const rec = recorder;
+  const live = streamRef;
+  const wait = stopWait;
+  recorder = null;
+  streamRef = null;
+  stopWait = null;
+  clearCap();
+  setTalking(false);
+  if (started === "starting") {
+    session += 1;
+    chunks = [];
+    phase = "idle";
+    heardEl.textContent = cancel ? "Stopped." : HINT;
+    return;
+  }
+  phase = "transcribing";
+  if (rec && rec.state !== "inactive") {
+    try { rec.stop(); } catch (err) { /* stop can throw if the recorder already ended */ }
+  }
+  if (wait) {
+    try { await wait; } catch (err) { /* the recorder already reported its bytes */ }
+  }
+  const pending = chunks.slice();
+  chunks = [];
+  if (live) live.getTracks().forEach(function (track) { track.stop(); });
+  if (cancel) {
+    if (id === session) {
+      phase = "idle";
+      heardEl.textContent = "Stopped.";
+    }
+    return;
+  }
+  const type = (rec && rec.mimeType) || "audio/webm";
+  const blob = new Blob(pending, { type: type });
+  if (!blob.size) {
+    if (id === session) {
+      phase = "idle";
+      heardEl.textContent = "I didn't hear anything. Hold Talk a little longer, or type it.";
+    }
+    return;
+  }
+  heardEl.textContent = "Transcribing…";
+  try {
+    const bytes = Array.from(new Uint8Array(await blob.arrayBuffer()));
+    const text = await window.jal.transcribe(bytes, type);
+    if (id !== session) return;
+    if (!text) {
+      heardEl.textContent = "I didn't catch that. Type it instead.";
+      return;
+    }
+    await submit(text);
+  } catch (err) {
+    if (id !== session) return;
+    heardEl.textContent = visibleError(err);
   } finally {
-    listening = false;
-    document.getElementById("talk").textContent = "Talk";
+    if (id === session) phase = "idle";
   }
 }
 
-document.getElementById("talk").addEventListener("click", toggleTalk);
+function toggleTalk() {
+  if (phase === "idle") startTalk(true);
+  else finishTalk(false);
+}
+
+const talk = document.getElementById("talk");
+
+function releaseHold(event) {
+  if (!holding) return;
+  holding = false;
+  if (event && typeof talk.hasPointerCapture === "function" && talk.hasPointerCapture(event.pointerId)) {
+    try { talk.releasePointerCapture(event.pointerId); } catch (err) { /* capture already released */ }
+  }
+  finishTalk(false);
+}
+
+talk.addEventListener("pointerdown", function (event) {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  holding = true;
+  try { talk.setPointerCapture(event.pointerId); } catch (err) { /* pointer capture is optional */ }
+  startTalk();
+});
+talk.addEventListener("pointerup", releaseHold);
+talk.addEventListener("pointercancel", releaseHold);
+talk.addEventListener("lostpointercapture", function () {
+  if (!holding) return;
+  holding = false;
+  finishTalk(false);
+});
+talk.addEventListener("keydown", function (event) {
+  if (event.repeat) return;
+  if (event.key !== " " && event.key !== "Enter") return;
+  event.preventDefault();
+  holding = true;
+  startTalk();
+});
+talk.addEventListener("keyup", function (event) {
+  if (event.key !== " " && event.key !== "Enter") return;
+  event.preventDefault();
+  releaseHold();
+});
+talk.addEventListener("blur", function () {
+  if (!holding) return;
+  holding = false;
+  finishTalk(false);
+});
+
+window.jal.on("talk-toggle", toggleTalk);
+window.jal.on("talk-cancel", function () {
+  holding = false;
+  finishTalk(true);
+});
 window.jal.state().then(render);

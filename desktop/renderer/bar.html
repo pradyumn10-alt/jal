@@ -16,12 +16,12 @@
       <p id="status" class="status">Dry run is on</p>
       <button id="stop" type="button" title="Emergency stop">Stop</button>
     </header>
-    <p id="heard" class="line">Hold talk, or type a request.</p>
+    <p id="heard" class="line">Hold Talk to speak. Ctrl+` starts; press it again to send.</p>
     <p id="plan" class="line plan">The water pointer shows a target before Jal clicks.</p>
     <form id="form">
       <input id="goal" type="text" autocomplete="off" placeholder="point 500 400" aria-label="Ask Jal">
       <button type="submit">Send</button>
-      <button id="talk" type="button">Talk</button>
+      <button id="talk" type="button" aria-pressed="false">Talk</button>
     </form>
     <div id="confirm" class="confirm" hidden>
       <p id="confirm-text">Allow this action?</p>

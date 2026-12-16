@@ -94,17 +94,18 @@ export JAL_PROVIDER=gemini
 
 Copy `.env.example` for the full list. Ollama on a 12GB GPU: `ollama pull qwen2.5vl:7b`.
 
-Speech: the bar uses the browser speech recognizer when Electron has it. Otherwise it records about four seconds and sends that to Groq Whisper, or to a Whisper server at `JAL_WHISPER_URL` (default `http://127.0.0.1:8178/v1/audio/transcriptions`). Replies use the operating system voice. Typing always works.
+Speech: hold Talk, or press `` Ctrl+` ``. Jal records the microphone and sends that clip to Gemini when `GEMINI_API_KEY` is set. That is the same key planning already uses. With no Gemini key, Jal uses Groq Whisper when `GROQ_API_KEY` is set, or a Whisper server at `JAL_WHISPER_URL` (default `http://127.0.0.1:8178/v1/audio/transcriptions`). The desktop app does not use the browser speech recognizer, because that request fails inside Electron. If the microphone or transcription fails, the bar shows the reason. Replies use the operating system voice. Typing always works.
 
 ## Hotkeys
 
 | Chord | Action |
 | --- | --- |
+| `` Ctrl+` `` | Open the bar and start talking. Press again to send |
 | Ctrl+Shift+J | Show the bar |
-| Ctrl+Shift+Space | Push to talk |
+| Ctrl+Shift+Space | Start or stop talking |
 | Ctrl+Shift+Esc | Emergency stop |
 
-On a Mac this is the Control key, not Command.
+On a Mac this is the Control key, not Command. Hold the Talk button and release it to send. Electron's global shortcut fires when the chord is pressed and cannot see the key come up, so `` Ctrl+` `` and Ctrl+Shift+Space start on the first press and send on the next press. Holding the chord does not stop the recording. A press while the key is still repeating is ignored.
 
 ## Windows installer
 

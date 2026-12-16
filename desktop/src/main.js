@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-const { app, BrowserWindow, globalShortcut, ipcMain, screen, desktopCapturer, systemPreferences, shell } = require("electron");
+const { app, BrowserWindow, globalShortcut, ipcMain, screen, desktopCapturer, systemPreferences, shell, session } = require("electron");
 const fs = require("fs");
 const path = require("path");
 const { loadConfig, publicConfig, configDir } = require("./config");
@@ -13,10 +13,12 @@ const { planWithProvider } = require("./providers");
 const { PlatformExecutor } = require("./executor");
 const { startBridge, listen, pairingCode } = require("./bridge");
 const { transcribe } = require("./speech");
+const { registerAppShortcuts, ACCELERATORS } = require("./shortcuts");
 
 let cfg = loadConfig();
 let code = pairingCode();
 let bar = null;
+let talkArmed = false;
 let overlay = null;
 let permissions = null;
 let bridge = null;
@@ -30,6 +32,23 @@ function renderer(file) {
 
 function send(win, channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
+
+function allowMicrophone(ses) {
+  ses.setPermissionCheckHandler(function (_webContents, permission, _origin, details) {
+    if (permission !== "media") return true;
+    const types = details && details.mediaTypes;
+    if (types && types.indexOf("video") !== -1 && types.indexOf("audio") === -1) return false;
+    return true;
+  });
+  ses.setPermissionRequestHandler(function (_webContents, permission, callback, details) {
+    if (permission !== "media") {
+      callback(false);
+      return;
+    }
+    const types = details && details.mediaTypes;
+    callback(!types || types.indexOf("audio") !== -1);
+  });
 }
 
 function broadcastState() {
@@ -102,7 +121,10 @@ function createBar() {
     },
   });
   bar.loadFile(renderer("bar.html"));
-  bar.on("closed", function () { bar = null; });
+  bar.on("closed", function () {
+    bar = null;
+    talkArmed = false;
+  });
 }
 
 function macPermissions() {
@@ -154,7 +176,37 @@ function stopAll() {
     pendingConfirm = null;
   }
   send(overlay, "pointer", { type: "hide" });
+  send(bar, "talk-cancel", {});
   send(bar, "status", { status: "stopped", plan: { say: "Stopped.", lines: [], risk: { risky: false, reasons: [] } } });
+}
+
+function showBar() {
+  if (!bar || bar.isDestroyed()) createBar();
+  if (bar.isMinimized()) bar.restore();
+  bar.show();
+  bar.focus();
+  return bar;
+}
+
+function showAndTalk() {
+  const win = showBar();
+  if (talkArmed) return;
+  talkArmed = true;
+  const deliver = function () {
+    talkArmed = false;
+    if (!win.isDestroyed()) send(win, "talk-toggle", {});
+  };
+  if (win.isDestroyed()) {
+    talkArmed = false;
+    return;
+  }
+  if (win.webContents.isLoading()) {
+    win.webContents.once("did-finish-load", deliver);
+    win.webContents.once("did-fail-load", function () { talkArmed = false; });
+    win.once("closed", function () { talkArmed = false; });
+  } else {
+    deliver();
+  }
 }
 
 function waitForConfirm(outcome) {
@@ -223,22 +275,22 @@ async function handleGoal(goal, extra) {
 
 function registerShortcuts() {
   globalShortcut.unregisterAll();
-  globalShortcut.register("Control+Shift+J", function () {
-    if (!bar) createBar();
-    bar.show();
-    bar.focus();
+  const failed = registerAppShortcuts(globalShortcut, {
+    show: showBar,
+    talk: showAndTalk,
+    openTalk: showAndTalk,
+    stop: stopAll,
   });
-  globalShortcut.register("Control+Shift+Space", function () {
-    if (bar) send(bar, "talk-toggle", {});
-  });
-  globalShortcut.register("Control+Shift+Escape", stopAll);
+  if (failed.length) console.error("Jal could not register shortcuts: " + failed.join(", "));
+  return failed;
 }
 
 app.whenReady().then(async function () {
+  allowMicrophone(session.defaultSession);
   createOverlay();
   createBar();
   createPermissions();
-  registerShortcuts();
+  const failedShortcuts = registerShortcuts();
   bridge = startBridge({
     port: cfg.port || 47321,
     code: code,
@@ -263,6 +315,16 @@ app.whenReady().then(async function () {
   });
   await listen(bridge);
   broadcastState();
+  if (failedShortcuts.indexOf(ACCELERATORS.openTalk) !== -1 && bar) {
+    const note = function () {
+      send(bar, "status", {
+        status: "error",
+        plan: { say: "Ctrl+` did not register. Ctrl+Shift+J still opens Jal.", lines: [], risk: { risky: false, reasons: [] } },
+      });
+    };
+    if (bar.webContents.isLoading()) bar.webContents.once("did-finish-load", note);
+    else note();
+  }
 });
 
 app.on("will-quit", function () {
