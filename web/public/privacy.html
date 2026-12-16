@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jal privacy</title>
+  <meta name="description" content="What Jal sends, what stays on your PC, and how to report a bad model reply.">
+  <link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="pointer/jal-pointer.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="midnight-grid">
+  <header class="site-header">
+    <div class="wrap header-bar">
+      <a class="wordmark" href="/"><img src="brand/drop.svg" width="34" height="34" alt=""><span class="name">jal</span></a>
+      <nav>
+        <a href="/#download">Download</a>
+        <a href="/privacy">Privacy</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap prose">
+    <div class="glass panel">
+      <h1>Privacy</h1>
+      <p>Jal runs on your computer. Shunya Bots does not run a Jal account service and does not collect telemetry.</p>
+
+      <h2>Screenshots</h2>
+      <p>When you ask Jal to look at the screen, it takes one screenshot and sends that image, with your request, to the model you picked:</p>
+      <ul>
+        <li>Google Gemini, if that is the provider</li>
+        <li>Groq, if that is the provider</li>
+        <li>Ollama or LM Studio on your own machine, if you picked a local model</li>
+      </ul>
+      <p>A local model stays on the computer. Gemini and Groq receive the screenshot on their own services, under their own terms.</p>
+
+      <h2>Voice</h2>
+      <p>If you hold to talk and a Groq key is set, the recording goes to Groq Whisper. If no Groq key is set, Jal sends the recording to a Whisper server you run locally. You can type instead of talking. Spoken replies use the voice built into the operating system.</p>
+
+      <h2>Keys</h2>
+      <p>API keys stay on your PC. Jal reads them from the environment or from the config file on that computer. They are sent only to the provider you chose, as that provider’s credential. Jal does not copy them to Shunya Bots.</p>
+
+      <h2>This website and the desktop app</h2>
+      <p>The installed app can listen on <code>127.0.0.1:47321</code> so this site can pass a request across, after you enter the pairing code shown in Jal. The socket is only on your computer. A page served over https may block that local socket. The Jal window itself does not need it.</p>
+
+      <h2>What we don’t collect</h2>
+      <p>There is no analytics call, no account, and no crash report sent to Shunya Bots. Settings such as the chosen provider stay in the Jal config folder on your PC.</p>
+
+      <h2>A bad model reply</h2>
+      <p>If Jal shows an inappropriate or unsafe model reply, open a GitHub issue:</p>
+      <p><a href="https://github.com/pradyumn10-alt/jal/issues">github.com/pradyumn10-alt/jal/issues</a></p>
+      <p>Include the provider you used and what you asked. Leave out API keys and anything private that was on the screen.</p>
+
+      <h2>Contact</h2>
+      <p>Privacy questions: <a href="mailto:privacy@shunyabots.com">privacy@shunyabots.com</a></p>
+    </div>
+  </main>
+
+  <footer class="wrap">
+    <div>Jal by Shunya Bots · <a href="/">jal.shunyabots.com</a> · <a href="/privacy">Privacy</a></div>
+    <div>Apache-2.0</div>
+  </footer>
+</body>
+</html>

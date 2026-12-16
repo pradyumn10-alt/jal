@@ -104,6 +104,61 @@ test("ad-hoc sign order is inside out and skips non-code", function () {
   assert.equal(signed.some(function (item) { return item.endsWith("Info.plist") || item.endsWith("Current"); }), false);
 });
 
+test("store package is a manual appx build with placeholder identity", function () {
+  const appx = pkg.build.appx;
+  assert.equal(appx.applicationId, "Jal");
+  assert.equal(appx.setBuildNumber, false);
+  assert.match(appx.identityName, /TODO/);
+  assert.match(appx.publisher, /TODO/);
+  assert.match(appx.publisherDisplayName, /TODO/);
+  assert.equal(pkg.build.win.target.some(function (target) { return target.target === "appx"; }), false);
+  assert.match(pkg.scripts["dist:store"], /--win appx/);
+  const hook = fs.readFileSync(path.join(__dirname, "../build/appx-manifest.js"), "utf8");
+  assert.match(hook, /runFullTrust/);
+  assert.match(hook, /internetClient/);
+  assert.match(hook, /microphone/);
+  const { appxManifestCreated } = require("../build/appx-manifest");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jal-appx-"));
+  const manifest = path.join(dir, "AppxManifest.xml");
+  fs.writeFileSync(manifest, "<Package><Capabilities>\n    <rescap:Capability Name=\"runFullTrust\"/>\n  </Capabilities></Package>");
+  appxManifestCreated(manifest);
+  const xml = fs.readFileSync(manifest, "utf8");
+  assert.match(xml, /Capability Name="internetClient"/);
+  assert.match(xml, /DeviceCapability Name="microphone"/);
+  assert.match(xml, /runFullTrust/);
+  const release = fs.readFileSync(path.join(__dirname, "../../.github/workflows/release.yml"), "utf8");
+  assert.match(release, /name: store/);
+  assert.match(release, /github\.event_name == 'workflow_dispatch'/);
+  assert.match(release, /dist:store/);
+  assert.equal(release.includes("desktop/dist/*.appx"), true);
+  const tiles = {
+    "StoreLogo.png": [50, 50],
+    "Square44x44Logo.png": [44, 44],
+    "Square150x150Logo.png": [150, 150],
+    "Wide310x150Logo.png": [310, 150],
+    "StoreTile300x300.png": [300, 300],
+  };
+  Object.keys(tiles).forEach(function (name) {
+    const buf = fs.readFileSync(path.join(__dirname, "../build/appx", name));
+    assert.equal(buf.readUInt32BE(16), tiles[name][0], name);
+    assert.equal(buf.readUInt32BE(20), tiles[name][1], name);
+  });
+  const privacy = fs.readFileSync(path.join(__dirname, "../../web/public/privacy.html"), "utf8");
+  const home = fs.readFileSync(path.join(__dirname, "../../web/src/index.html"), "utf8");
+  assert.match(home, /href="\/privacy"/);
+  assert.match(privacy, /Gemini/);
+  assert.match(privacy, /Groq/);
+  assert.match(privacy, /Ollama/);
+  assert.match(privacy, /LM Studio/);
+  assert.match(privacy, /Whisper/);
+  assert.match(privacy, /127\.0\.0\.1:47321/);
+  assert.match(privacy, /telemetry/);
+  assert.match(privacy, /privacy@shunyabots\.com/);
+  assert.match(privacy, /github\.com\/pradyumn10-alt\/jal\/issues/);
+  assert.equal(privacy.includes("mail.grokbot.com"), false);
+  assert.equal(home.includes("mail.grokbot.com"), false);
+});
+
 test("releases record Defender scans and SHA-256 sums", function () {
   const root = path.join(__dirname, "../..");
   const release = fs.readFileSync(path.join(root, ".github/workflows/release.yml"), "utf8");

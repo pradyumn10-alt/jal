@@ -1,6 +1,6 @@
 # Microsoft Defender false-positive submission for Jal 0.1.2
 
-Do not submit this from automation. Use it only if Windows Defender names a threat. On the owner’s Windows 11 laptop, Defender was passive and McAfee raised the alert. The McAfee text is `docs/mcafee-false-positive.md`.
+Do not submit this. On 16 December 2026 the Defender scan workflow [49720939521](https://github.com/pradyumn10-alt/jal/actions/runs/49720939521) updated signatures and scanned the published v0.1.2 setup exe, portable exe, and zip, plus `Jal.exe` and the rest of the zip. Every scan printed `found no threats` and exited 0. The same run rebuilt those three files with the new version-info and scanned them; those were clean too (`CLEAN_COUNT=3` both times). There is no Defender threat name. The laptop alert was McAfee, and Defender was passive there. Keep this text for a later detection. The McAfee text is `docs/mcafee-false-positive.md`.
 
 Microsoft’s form is “Submit a file for malware analysis”:
 

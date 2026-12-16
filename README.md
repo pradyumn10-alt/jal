@@ -10,15 +10,15 @@ No administrator account is required.
 
 **Windows.** No administrator account is required.
 
-- `Jal-Setup-0.1.2-x64.exe` installs for the current user in `%LOCALAPPDATA%\Programs\Jal`, adds Desktop and Start menu shortcuts, and opens Jal when it finishes. It does not write HKLM, a firewall rule, a Windows service, or a startup entry. Hotkeys stay in your session. Settings stay in `%APPDATA%\Jal`.
-- `Jal-0.1.2-portable-x64.exe` is the same app with nothing to install. Run that file.
-- `Jal-0.1.2-win-x64.zip` is the portable app folder. Extract it and run `Jal.exe`.
+- `Jal-Setup-0.1.3-x64.exe` installs for the current user in `%LOCALAPPDATA%\Programs\Jal`, adds Desktop and Start menu shortcuts, and opens Jal when it finishes. It does not write HKLM, a firewall rule, a Windows service, or a startup entry. Hotkeys stay in your session. Settings stay in `%APPDATA%\Jal`.
+- `Jal-0.1.3-portable-x64.exe` is the same app with nothing to install. Run that file.
+- `Jal-0.1.3-win-x64.zip` is the portable app folder. Extract it and run `Jal.exe`.
 
 If Edge says the file isn’t commonly downloaded, click **...**, then **Keep**, then **Show more**, then **Keep anyway**. SmartScreen then warns because the build is unsigned. Choose **More info**, then **Run anyway**.
 
 On a company-managed PC, IT policy may block an unsigned download. Install Jal on a personal computer.
 
-McAfee on some personal PCs quarantines the unsigned installer. The dispute text, with the v0.1.2 SHA-256 hashes, is in `docs/mcafee-false-positive.md`. A Defender submission draft is in `docs/defender-submission.md`. This repository does not send either form.
+McAfee on some personal PCs quarantines the unsigned installer. The dispute text, with the v0.1.3 SHA-256 hashes, is in `docs/mcafee-false-positive.md`. A Defender submission draft is in `docs/defender-submission.md`. This repository does not send either form.
 
 **macOS.** Open the disk image and drag Jal to Applications, or to `~/Applications`. There is no package installer and no privileged helper. The app is ad-hoc signed on the build machine. There is no Apple Developer ID, so macOS still shows an unidentified-developer warning.
 
@@ -118,9 +118,9 @@ npm run dist:win
 
 Artifacts:
 
-- `desktop/dist/Jal-Setup-0.1.2-x64.exe` — per-user installer
-- `desktop/dist/Jal-0.1.2-portable-x64.exe` — no installer
-- `desktop/dist/Jal-0.1.2-win-x64.zip` — extract and run `Jal.exe`
+- `desktop/dist/Jal-Setup-0.1.3-x64.exe` — per-user installer
+- `desktop/dist/Jal-0.1.3-portable-x64.exe` — no installer
+- `desktop/dist/Jal-0.1.3-win-x64.zip` — extract and run `Jal.exe`
 
 See [Install](#install) for Edge and SmartScreen. Jal cannot click a window that is already running as administrator.
 
@@ -139,8 +139,8 @@ npm run dist:mac:x64
 
 Artifacts:
 
-- `desktop/dist/Jal-0.1.2-arm64.dmg`
-- `desktop/dist/Jal-0.1.2-x64.dmg`
+- `desktop/dist/Jal-0.1.3-arm64.dmg`
+- `desktop/dist/Jal-0.1.3-x64.dmg`
 
 Each disk image also contains `Fix Jal if blocked.command`. See [Install](#install).
 
@@ -150,15 +150,17 @@ This machine cannot cross-compile the Windows or macOS installers. `.github/work
 
 | Runner | Command | File |
 | --- | --- | --- |
-| `windows-latest` | `npm run dist:win` | `Jal-Setup-0.1.2-x64.exe`, `Jal-0.1.2-portable-x64.exe`, `Jal-0.1.2-win-x64.zip` |
-| `macos-latest` | `npm run dist:mac:arm64` | `Jal-0.1.2-arm64.dmg` |
-| `macos-latest` | `npm run dist:mac:x64` | `Jal-0.1.2-x64.dmg` |
+| `windows-latest` | `npm run dist:win` | `Jal-Setup-0.1.3-x64.exe`, `Jal-0.1.3-portable-x64.exe`, `Jal-0.1.3-win-x64.zip` |
+| `macos-latest` | `npm run dist:mac:arm64` | `Jal-0.1.3-arm64.dmg` |
+| `macos-latest` | `npm run dist:mac:x64` | `Jal-0.1.3-x64.dmg` |
 
-Tag `v0.1.2` is the current release. The Mac jobs log `codesign --verify --deep --strict` and `spctl -a -vv`. The Windows job updates Defender signatures and scans the setup exe, the portable exe, and the zip, including `Jal.exe` inside the zip. A tag is published when at least one of those Windows scans is clean. From the next tag on, the release also attaches `SHA256SUMS.txt`, and the notes list a SHA-256 for every file.
+Tag `v0.1.3` is the current release. The Mac jobs log `codesign --verify --deep --strict` and `spctl -a -vv`. The Windows job updates Defender signatures and scans the setup exe, the portable exe, and the zip, including `Jal.exe` inside the zip. A tag is published when at least one of those Windows scans is clean. The release attaches `SHA256SUMS.txt`, and the notes list a SHA-256 for every file.
+
+A manual run of the same workflow also has a `store` job. It builds the Microsoft Store package (`Jal-<version>-store.appx`) and keeps it as a workflow artifact. That job does not run on a tag, and the package is not attached to the public release. The Partner Center identity in `desktop/package.json` is still a TODO. See `docs/store-listing.md`.
 
 The site reads `web/public/downloads.json`, where `repo` is `pradyumn10-alt/jal`. The download buttons point at:
 
-`https://github.com/pradyumn10-alt/jal/releases/download/v0.1.2/<file>`
+`https://github.com/pradyumn10-alt/jal/releases/download/v0.1.3/<file>`
 
 CI (`.github/workflows/ci.yml`) runs `npm test` in `desktop/` and `node web/build.mjs` on Ubuntu.
 
