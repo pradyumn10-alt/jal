@@ -42,13 +42,17 @@ function releaseUrl(data, file) {
 
 fetch("downloads.json").then(function (response) { return response.json(); }).then(function (data) {
   const win = document.getElementById("dl-win");
+  const portable = document.getElementById("dl-win-portable");
   const arm = document.getElementById("dl-mac-arm");
   const intel = document.getElementById("dl-mac-intel");
   win.href = releaseUrl(data, data.files.win64);
+  if (portable && data.files.winPortable) portable.href = releaseUrl(data, data.files.winPortable);
   arm.href = releaseUrl(data, data.files.macArm64);
   intel.href = releaseUrl(data, data.files.macX64);
   win.textContent = data.repo ? "Download for Windows" : "Windows installer";
   document.getElementById("file-win").textContent = data.files.win64;
+  const portableName = document.getElementById("file-portable");
+  if (portableName && data.files.winPortable) portableName.textContent = data.files.winPortable;
   document.getElementById("file-mac").textContent = data.files.macArm64 + " · " + data.files.macX64;
   const platform = navigator.userAgent;
   const hero = document.getElementById("hero-download");

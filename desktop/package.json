@@ -1,6 +1,6 @@
 {
   "name": "jal",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Jal, a voice and screen desktop agent by Shunya Bots",
   "author": "Shunya Bots",
@@ -14,7 +14,7 @@
     "doctor": "node src/cli.js doctor",
     "demo": "node src/cli.js run --mock --dry-run --task \"point 500 400\"",
     "dist": "node ../scripts/sync-assets.mjs && electron-builder",
-    "dist:win": "node ../scripts/sync-assets.mjs && electron-builder --win nsis --x64",
+    "dist:win": "node ../scripts/sync-assets.mjs && electron-builder --win nsis portable --x64",
     "dist:mac": "node ../scripts/sync-assets.mjs && electron-builder --mac dmg",
     "dist:mac:arm64": "node ../scripts/sync-assets.mjs && electron-builder --mac dmg --arm64",
     "dist:mac:x64": "node ../scripts/sync-assets.mjs && electron-builder --mac dmg --x64"
@@ -41,21 +41,27 @@
     ],
     "asar": true,
     "win": {
+      "requestedExecutionLevel": "asInvoker",
       "target": [
-        {
-          "target": "nsis",
-          "arch": ["x64"]
-        }
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
       ],
-      "icon": "build/icon.ico",
-      "artifactName": "Jal-Setup-${version}-x64.${ext}"
+      "icon": "build/icon.ico"
     },
     "nsis": {
-      "oneClick": false,
+      "oneClick": true,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
       "shortcutName": "Jal",
-      "uninstallDisplayName": "Jal"
+      "uninstallDisplayName": "Jal",
+      "artifactName": "Jal-Setup-${version}-x64.${ext}"
+    },
+    "portable": {
+      "artifactName": "Jal-${version}-portable-x64.${ext}"
     },
     "mac": {
       "target": ["dmg"],

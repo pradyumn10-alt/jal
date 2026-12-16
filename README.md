@@ -4,6 +4,20 @@ Jal is a free, open-source alternative to OpenAI Skydive for Windows and macOS, 
 
 The public source and the Windows and macOS installers are at [github.com/pradyumn10-alt/jal](https://github.com/pradyumn10-alt/jal). The site is meant to be served at [jal.shunyabots.com](https://jal.shunyabots.com). This repository does not deploy it and does not change DNS. The licence is Apache-2.0.
 
+## Install
+
+No administrator account is required.
+
+**Windows.** Run `Jal-Setup-0.1.1-x64.exe`. It installs for the current user in `%LOCALAPPDATA%\Programs\Jal`, adds Desktop and Start menu shortcuts, and opens Jal when it finishes. It does not write HKLM, a firewall rule, a Windows service, or a startup entry. Hotkeys stay in your session. Settings stay in `%APPDATA%\Jal`.
+
+SmartScreen warns because the build is unsigned. Choose **More info**, then **Run anyway**.
+
+`Jal-0.1.1-portable-x64.exe` is the same app with nothing to install. Run that file.
+
+**macOS.** Open the disk image and drag Jal to Applications. Jal also runs from `~/Applications`. There is no package installer and no privileged helper.
+
+Gatekeeper warns because the build is unsigned. Right-click Jal and choose **Open**. If macOS still blocks it, use System Settings → Privacy & Security → **Open Anyway**. Then allow Accessibility, Screen Recording, and Microphone. Without Accessibility, Jal can still point.
+
 ## Why Electron
 
 Windows and macOS installers are the product. [Opensky](https://github.com/saadkamal/opensky) and [Opendive](https://github.com/BOT-HARI-01/opendive) are the two of the six source projects that already ship both desktops, and both are Electron. Jal uses that packaging path: one JavaScript app, `electron-builder`, an NSIS `.exe` for Windows x64, and `.dmg` files for Apple silicon and Intel.
@@ -88,9 +102,12 @@ npm ci
 npm run dist:win
 ```
 
-Artifact: `desktop/dist/Jal-Setup-0.1.0-x64.exe`
+Artifacts:
 
-SmartScreen will warn because the build is unsigned. Choose **More info**, then **Run anyway**. Jal cannot click an elevated window unless Jal itself is elevated.
+- `desktop/dist/Jal-Setup-0.1.1-x64.exe` — per-user installer
+- `desktop/dist/Jal-0.1.1-portable-x64.exe` — no installer
+
+See [Install](#install) for SmartScreen. Jal cannot click a window that is already running as administrator.
 
 ## macOS disk images
 
@@ -107,12 +124,10 @@ npm run dist:mac:x64
 
 Artifacts:
 
-- `desktop/dist/Jal-0.1.0-arm64.dmg`
-- `desktop/dist/Jal-0.1.0-x64.dmg`
+- `desktop/dist/Jal-0.1.1-arm64.dmg`
+- `desktop/dist/Jal-0.1.1-x64.dmg`
 
-Gatekeeper: open the disk image, drag Jal to Applications, then right-click Jal and choose **Open**. If macOS still blocks it, use System Settings → Privacy & Security → **Open Anyway**.
-
-On first launch Jal asks for Screen Recording, Accessibility, and Microphone. Without Accessibility it can still point. Screen Recording is required for Jal to see the display.
+See [Install](#install) for Gatekeeper. The disk image only asks you to drag Jal onto Applications.
 
 ## Release workflow
 
@@ -120,15 +135,15 @@ This machine cannot cross-compile the Windows or macOS installers. `.github/work
 
 | Runner | Command | File |
 | --- | --- | --- |
-| `windows-latest` | `npm run dist:win` | `Jal-Setup-0.1.0-x64.exe` |
-| `macos-latest` | `npm run dist:mac:arm64` | `Jal-0.1.0-arm64.dmg` |
-| `macos-latest` | `npm run dist:mac:x64` | `Jal-0.1.0-x64.dmg` |
+| `windows-latest` | `npm run dist:win` | `Jal-Setup-0.1.1-x64.exe`, `Jal-0.1.1-portable-x64.exe` |
+| `macos-latest` | `npm run dist:mac:arm64` | `Jal-0.1.1-arm64.dmg` |
+| `macos-latest` | `npm run dist:mac:x64` | `Jal-0.1.1-x64.dmg` |
 
-Push a tag `v0.1.0` on GitHub, or run the workflow by hand. Tag builds attach the three files to the GitHub release. `CSC_IDENTITY_AUTO_DISCOVERY` is false, so the Mac build stays unsigned.
+Tag `v0.1.1` is the current release. Tag builds attach those four files to the GitHub release. `CSC_IDENTITY_AUTO_DISCOVERY` is false, so the Mac build stays unsigned.
 
 The site reads `web/public/downloads.json`, where `repo` is `pradyumn10-alt/jal`. The download buttons point at:
 
-`https://github.com/pradyumn10-alt/jal/releases/download/v0.1.0/<file>`
+`https://github.com/pradyumn10-alt/jal/releases/download/v0.1.1/<file>`
 
 CI (`.github/workflows/ci.yml`) runs `npm test` in `desktop/` and `node web/build.mjs` on Ubuntu.
 
