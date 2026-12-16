@@ -19,8 +19,19 @@ test("windows install is per-user and does not request elevation", function () {
   assert.equal(pkg.build.nsis.runAfterFinish, true);
   assert.equal(pkg.build.nsis.artifactName, "Jal-Setup-${version}-x64.${ext}");
   assert.equal(pkg.build.portable.artifactName, "Jal-${version}-portable-x64.${ext}");
-  assert.equal(pkg.build.zip.artifactName, "Jal-${version}-win-${arch}.${ext}");
+  assert.equal(pkg.build.zip, undefined);
   assert.match(pkg.scripts["dist:win"], /nsis portable zip/);
+  assert.match(pkg.scripts["dist:win"], /rename-win-zip/);
+});
+
+test("windows zip is renamed to the release filename", async function () {
+  const { renameWinZip } = await import("../../scripts/rename-win-zip.mjs");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jal-zip-"));
+  fs.writeFileSync(path.join(dir, "Jal-0.1.2-win.zip"), "zip");
+  const renamed = renameWinZip(dir, "0.1.2");
+  assert.equal(path.basename(renamed), "Jal-0.1.2-win-x64.zip");
+  assert.equal(fs.existsSync(path.join(dir, "Jal-0.1.2-win.zip")), false);
+  assert.equal(renameWinZip(dir, "0.1.2"), renamed);
 });
 
 test("macOS ships an ad-hoc signed disk image and not a package", function () {
