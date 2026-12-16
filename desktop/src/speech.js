@@ -7,6 +7,7 @@
  */
 
 const { redact } = require("./providers");
+const { postGemini } = require("./gemini-model");
 
 const MAX_AUDIO_BYTES = 8_000_000;
 const TRANSCRIBE_PROMPT = "Transcribe the spoken words in this audio exactly. Reply with only those words. If nobody is speaking, reply with nothing.";
@@ -39,11 +40,16 @@ function cleanTranscript(text) {
   return value;
 }
 
-function geminiTranscriptRequest(cfg, bytes, mime) {
-  const model = cfg.geminiModel || "gemini-2.0-flash";
+function geminiTranscriptRequest(cfg, bytes, mime, model) {
+  const chosen = model || cfg.geminiModel;
+  if (!chosen || chosen === "auto") {
+    const error = new Error("gemini model is not resolved");
+    error.code = "gemini_model";
+    throw error;
+  }
   const data = Buffer.from(bytes).toString("base64");
   return {
-    url: "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent",
+    url: "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(chosen) + ":generateContent",
     headers: {
       "content-type": "application/json",
       "x-goog-api-key": cfg.keys.gemini,
@@ -73,39 +79,24 @@ function fail(message, code) {
   return error;
 }
 
-async function readError(response) {
-  const text = await response.text();
-  let detail = text;
-  try {
-    const payload = JSON.parse(text);
-    if (payload.error && payload.error.message) detail = payload.error.message;
-    else if (payload.error && payload.error.error && payload.error.error.message) detail = payload.error.error.message;
-  } catch (err) {
-    detail = text;
-  }
-  return redact(detail).replace(/\s+/g, " ").trim().slice(0, 180);
-}
-
 async function transcribeGemini(cfg, bytes, mime, fetchFn) {
-  const request = geminiTranscriptRequest(cfg, bytes, mime);
-  if (request.url.indexOf("key=") !== -1) throw fail("Gemini transcription refused an unsafe URL.", "stt_failed");
-  let response;
+  let raw;
   try {
-    response = await fetchFn(request.url, {
-      method: "POST",
-      headers: request.headers,
-      body: JSON.stringify(request.body),
+    raw = await postGemini(cfg, fetchFn, function (model) {
+      const request = geminiTranscriptRequest(cfg, bytes, mime, model);
+      return {
+        url: request.url,
+        headers: request.headers,
+        body: JSON.stringify(request.body),
+      };
     });
   } catch (err) {
-    throw fail("Gemini transcription didn't connect. Check the network, or type instead.", "stt_unreachable");
-  }
-  if (!response.ok) {
-    const detail = await readError(response);
-    throw fail("Gemini transcription failed" + (detail ? ": " + detail : "."), "stt_failed");
+    if (err.code === "network") throw fail("Gemini transcription didn't connect. Check the network, or type instead.", "stt_unreachable");
+    throw fail(err.message || "Gemini transcription failed.", "stt_failed");
   }
   let payload;
   try {
-    payload = JSON.parse(await response.text());
+    payload = JSON.parse(raw);
   } catch (err) {
     throw fail("Gemini transcription returned something Jal couldn't read.", "stt_failed");
   }

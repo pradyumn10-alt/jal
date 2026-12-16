@@ -164,7 +164,7 @@ function saveSettings() {
     try { current = JSON.parse(fs.readFileSync(file, "utf8")); } catch (err) { current = {}; }
   }
   ["provider", "dryRun", "mode", "confirmAll", "geminiModel", "groqModel", "ollamaBase", "ollamaModel", "lmstudioBase", "lmstudioModel", "openaiBase", "openaiModel", "tts"].forEach(function (key) {
-    current[key] = cfg[key];
+    current[key] = key === "geminiModel" && !cfg.geminiModelPin ? "auto" : cfg[key];
   });
   fs.writeFileSync(file, JSON.stringify(current, null, 2));
 }
@@ -366,7 +366,13 @@ ipcMain.handle("settings", function (_event, patch) {
   if (typeof next.dryRun === "boolean") cfg.dryRun = next.dryRun;
   if (next.mode === "guide" || next.mode === "act") cfg.mode = next.mode;
   if (typeof next.confirmAll === "boolean") cfg.confirmAll = next.confirmAll;
-  ["geminiModel", "groqModel", "ollamaModel", "lmstudioModel", "openaiModel", "ollamaBase", "lmstudioBase", "openaiBase"].forEach(function (key) {
+  if (typeof next.geminiModel === "string" && next.geminiModel.trim()) {
+    const model = next.geminiModel.trim();
+    cfg.geminiModel = model === "auto" || model === "gemini-2.0-flash" ? "auto" : model;
+    cfg.geminiModelPin = cfg.geminiModel !== "auto";
+    cfg.geminiResolved = cfg.geminiModelPin ? cfg.geminiModel : "";
+  }
+  ["groqModel", "ollamaModel", "lmstudioModel", "openaiModel", "ollamaBase", "lmstudioBase", "openaiBase"].forEach(function (key) {
     if (typeof next[key] === "string" && next[key].trim()) cfg[key] = next[key].trim();
   });
   saveSettings();

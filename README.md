@@ -81,7 +81,7 @@ Environment variables, or a gitignored `jal.config.json` / the settings file in 
 
 | Provider | Variable | Default |
 | --- | --- | --- |
-| Gemini | `GEMINI_API_KEY` | `gemini-2.0-flash` |
+| Gemini | `GEMINI_API_KEY` | `auto`: the current Flash model from the Gemini model list |
 | Groq | `GROQ_API_KEY` | `llama-3.3-70b-versatile`, Whisper `whisper-large-v3-turbo` |
 | Ollama | none | `http://127.0.0.1:11434/v1`, model `qwen2.5vl:7b` |
 | LM Studio | none | `http://127.0.0.1:1234/v1` |
@@ -91,6 +91,8 @@ Environment variables, or a gitignored `jal.config.json` / the settings file in 
 export GEMINI_API_KEY=...
 export JAL_PROVIDER=gemini
 ```
+
+Leave `geminiModel` unset, or set it to `auto`, and Jal asks Gemini which Flash model can generate content right now. That includes model names that did not exist when this version was built. A name you set with `geminiModel` or `JAL_MODEL` is used as-is. If Gemini says that model is no longer available, Jal switches to the model named in that reply, or to the newest listed Flash model, and saves that name. The previous built-in default, `gemini-2.0-flash`, is treated as `auto`.
 
 Copy `.env.example` for the full list. Ollama on a 12GB GPU: `ollama pull qwen2.5vl:7b`.
 

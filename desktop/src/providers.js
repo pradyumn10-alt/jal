@@ -6,6 +6,7 @@
 
 const { plannerPrompt } = require("./prompt");
 const { parsePlan } = require("./actions");
+const { postGemini } = require("./gemini-model");
 
 const MODEL_ID = /^[A-Za-z0-9_.:/+-]{1,160}$/;
 
@@ -58,7 +59,12 @@ function buildRequest(cfg, input) {
     return { provider: "mock", mock: true };
   }
   if (provider === "gemini") {
-    const model = assertModel(cfg.geminiModel || "gemini-2.0-flash");
+    if (!cfg.geminiModel || cfg.geminiModel === "auto") {
+      const error = new Error("gemini model is not resolved");
+      error.code = "gemini_model";
+      throw error;
+    }
+    const model = assertModel(cfg.geminiModel);
     const parts = [{ text: prompt }];
     if (jpeg) parts.push({ inline_data: { mime_type: "image/jpeg", data: jpeg } });
     return {
@@ -138,15 +144,34 @@ function textFromResponse(provider, payload) {
 
 async function planWithProvider(cfg, input) {
   if (cfg.provider === "mock") return mockPlan(input.goal);
-  const request = buildRequest(cfg, input || {});
-  if ((cfg.provider === "gemini" && !(cfg.keys && cfg.keys.gemini)) ||
-      (cfg.provider === "groq" && !(cfg.keys && cfg.keys.groq)) ||
+  const inputOpts = input || {};
+  const fetchFn = inputOpts.fetchImpl || fetch;
+  if (cfg.provider === "gemini") {
+    if (!(cfg.keys && cfg.keys.gemini)) {
+      const error = new Error("gemini needs an API key in the environment or a gitignored config file");
+      error.code = "no_key";
+      throw error;
+    }
+    const rawText = await postGemini(cfg, fetchFn, function (model) {
+      return buildRequest(Object.assign({}, cfg, { geminiModel: model }), inputOpts);
+    });
+    let geminiPayload;
+    try {
+      geminiPayload = JSON.parse(rawText);
+    } catch (err) {
+      const error = new Error("gemini returned non-JSON");
+      error.code = "provider_body";
+      throw error;
+    }
+    return parsePlan(textFromResponse("gemini", geminiPayload));
+  }
+  const request = buildRequest(cfg, inputOpts);
+  if ((cfg.provider === "groq" && !(cfg.keys && cfg.keys.groq)) ||
       (cfg.provider === "openai" && !(cfg.keys && cfg.keys.openai))) {
     const error = new Error(cfg.provider + " needs an API key in the environment or a gitignored config file");
     error.code = "no_key";
     throw error;
   }
-  const fetchFn = input.fetchImpl || fetch;
   let response;
   try {
     response = await fetchFn(request.url, {

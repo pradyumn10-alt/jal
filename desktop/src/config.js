@@ -11,7 +11,7 @@ const path = require("path");
 
 const DEFAULTS = {
   provider: "gemini",
-  geminiModel: "gemini-2.0-flash",
+  geminiModel: "auto",
   groqModel: "llama-3.3-70b-versatile",
   groqWhisperModel: "whisper-large-v3-turbo",
   ollamaBase: "http://127.0.0.1:11434/v1",
@@ -52,9 +52,12 @@ function loadConfig(options) {
     path.resolve(opts.cwd || process.cwd(), "jal.config.json"),
   ]);
   let merged = Object.assign({}, DEFAULTS);
+  let configFile = "";
   files.forEach(function (file) {
+    if (fs.existsSync(file)) configFile = file;
     merged = Object.assign(merged, readJson(file));
   });
+  if (!opts.isolated && !configFile) configFile = path.join(configDir(), "config.json");
   if (env.JAL_PROVIDER) merged.provider = env.JAL_PROVIDER;
   if (env.JAL_MODEL) {
     if (merged.provider === "gemini") merged.geminiModel = env.JAL_MODEL;
@@ -78,13 +81,49 @@ function loadConfig(options) {
   delete merged.GEMINI_API_KEY;
   delete merged.GROQ_API_KEY;
   delete merged.OPENAI_API_KEY;
+  const fromEnv = Boolean(env.JAL_MODEL) && merged.provider === "gemini";
+  const requested = String(merged.geminiModel || "auto").trim() || "auto";
+  const legacyDefault = !fromEnv && requested === "gemini-2.0-flash";
+  if (fromEnv && requested !== "auto") {
+    merged.geminiModel = requested;
+    merged.geminiModelPin = true;
+    merged.geminiResolved = requested;
+  } else if (legacyDefault || requested === "auto") {
+    merged.geminiModel = "auto";
+    merged.geminiModelPin = false;
+    merged.geminiResolved = "";
+  } else {
+    merged.geminiModel = requested;
+    merged.geminiModelPin = true;
+    merged.geminiResolved = requested;
+  }
+  merged.configFile = opts.isolated ? "" : configFile;
   return merged;
+}
+
+function rememberGeminiModel(cfg, modelId) {
+  const id = String(modelId || "").trim();
+  if (!id || !cfg) return;
+  cfg.geminiResolved = id;
+  if (!cfg.geminiModelPin) return;
+  cfg.geminiModel = id;
+  if (!cfg.configFile) return;
+  let current = {};
+  if (fs.existsSync(cfg.configFile)) {
+    try { current = JSON.parse(fs.readFileSync(cfg.configFile, "utf8")); } catch (err) { current = {}; }
+  }
+  if (current.geminiModel === id) return;
+  current.geminiModel = id;
+  fs.mkdirSync(path.dirname(cfg.configFile), { recursive: true });
+  const temp = cfg.configFile + ".tmp";
+  fs.writeFileSync(temp, JSON.stringify(current, null, 2));
+  fs.renameSync(temp, cfg.configFile);
 }
 
 function publicConfig(cfg) {
   return {
     provider: cfg.provider,
-    geminiModel: cfg.geminiModel,
+    geminiModel: cfg.geminiModelPin ? cfg.geminiModel : (cfg.geminiResolved || "auto"),
     groqModel: cfg.groqModel,
     ollamaBase: cfg.ollamaBase,
     ollamaModel: cfg.ollamaModel,
@@ -110,4 +149,5 @@ module.exports = {
   configDir: configDir,
   loadConfig: loadConfig,
   publicConfig: publicConfig,
+  rememberGeminiModel: rememberGeminiModel,
 };

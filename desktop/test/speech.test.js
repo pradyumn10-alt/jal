@@ -9,6 +9,7 @@ const GEMINI_KEY = "AIzaTESTKEY1234567890";
 function jsonResponse(payload, ok) {
   return {
     ok: ok !== false,
+    status: ok === false ? 400 : 200,
     text: async function () { return JSON.stringify(payload); },
   };
 }
@@ -17,6 +18,7 @@ test("a gemini key transcribes audio and is not sent to groq", async function ()
   let called;
   const text = await transcribe({
     geminiModel: "gemini-2.0-flash",
+    geminiModelPin: true,
     keys: { gemini: GEMINI_KEY, groq: "gsk_test" },
     whisperUrl: "http://127.0.0.1:8178/v1/audio/transcriptions",
   }, Buffer.from("abc"), "audio/webm;codecs=opus", async function (url, options) {
@@ -39,13 +41,14 @@ test("gemini errors are shown and the key is redacted", async function () {
   await assert.rejects(
     () => transcribe({
       geminiModel: "gemini-2.0-flash",
+      geminiModelPin: true,
       keys: { gemini: GEMINI_KEY },
     }, Buffer.from("abc"), "audio/webm", async function () {
       return jsonResponse({ error: { message: "bad audio " + GEMINI_KEY } }, false);
     }),
     function (err) {
       assert.equal(err.code, "stt_failed");
-      assert.match(err.message, /Gemini transcription failed/);
+      assert.match(err.message, /gemini returned 400/);
       assert.match(err.message, /REDACTED/);
       assert.doesNotMatch(err.message, /AIzaTEST/);
       return true;

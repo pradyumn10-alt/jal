@@ -97,7 +97,7 @@
       <div class="docs">
         <article class="glass">
           <h3>Providers</h3>
-          <p><strong>Gemini</strong> — <code>GEMINI_API_KEY</code>, default model <code>gemini-2.0-flash</code>. Free-tier vision.</p>
+          <p><strong>Gemini</strong> — <code>GEMINI_API_KEY</code>. Jal asks Gemini for the current Flash model, so a retired name is replaced automatically. Free-tier vision.</p>
           <p><strong>Groq</strong> — <code>GROQ_API_KEY</code> for a fast model and Whisper.</p>
           <p><strong>Ollama</strong> — <code>ollama pull qwen2.5vl:7b</code>, served at <code>127.0.0.1:11434</code>.</p>
           <p><strong>LM Studio</strong> — OpenAI-compatible server at <code>127.0.0.1:1234</code>.</p>
@@ -139,7 +139,7 @@
               <option value="openai">OpenAI-compatible</option>
             </select>
           </label>
-          <label>Model <input id="try-model" value="gemini-2.0-flash"></label>
+          <label>Model <input id="try-model" value="auto" placeholder="auto"></label>
           <label>API key <input id="try-key" type="password" autocomplete="off" placeholder="Stored only in localStorage"></label>
           <label>Base URL <input id="try-base" placeholder="http://127.0.0.1:11434/v1"></label>
         </div>

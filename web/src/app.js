@@ -89,7 +89,8 @@ const modelEl = document.getElementById("try-model");
 const keyEl = document.getElementById("try-key");
 const baseEl = document.getElementById("try-base");
 providerEl.value = store.get("jal.provider", "gemini");
-modelEl.value = store.get("jal.model", "gemini-2.0-flash");
+modelEl.value = store.get("jal.model", "auto");
+if (modelEl.value === "gemini-2.0-flash") modelEl.value = "auto";
 keyEl.value = store.get("jal.key", "");
 baseEl.value = store.get("jal.base", "http://127.0.0.1:11434/v1");
 function remember() {
@@ -158,6 +159,42 @@ function drawGuide(actions) {
   });
 }
 
+function pickTryModel(models) {
+  const ids = (models || []).map(function (model) {
+    return String(model.name || "").replace(/^models\//, "");
+  }).filter(function (id) {
+    const methods = (models.find(function (model) { return String(model.name || "").replace(/^models\//, "") === id; }) || {}).supportedGenerationMethods || [];
+    const generates = !methods.length || methods.some(function (method) { return String(method).toLowerCase().replace(/_/g, "") === "generatecontent"; });
+    return generates && id && id.indexOf("embed") === -1 && id.indexOf("flash") !== -1 && id.indexOf("lite") === -1 && id.indexOf("preview") === -1;
+  });
+  ids.sort(function (a, b) {
+    const av = (a.match(/\d+/g) || []).map(Number);
+    const bv = (b.match(/\d+/g) || []).map(Number);
+    const count = Math.max(av.length, bv.length);
+    for (let i = 0; i < count; i += 1) {
+      const diff = (bv[i] || 0) - (av[i] || 0);
+      if (diff) return diff;
+    }
+    return a.length - b.length;
+  });
+  return ids[0] || "";
+}
+
+async function geminiTryModel(key) {
+  const current = modelEl.value.trim();
+  if (current && current !== "auto" && current !== "gemini-2.0-flash") return current;
+  const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100", {
+    headers: { "x-goog-api-key": key },
+  });
+  const payload = await response.json();
+  if (!response.ok) throw new Error(payload.error && payload.error.message ? payload.error.message : "Couldn't list Gemini models");
+  const picked = pickTryModel(payload.models);
+  if (!picked) throw new Error("Gemini did not list a Flash model.");
+  modelEl.value = picked;
+  remember();
+  return picked;
+}
+
 async function askModel(goal) {
   remember();
   const provider = providerEl.value;
@@ -167,14 +204,30 @@ async function askModel(goal) {
   let text = "";
   if (provider === "gemini") {
     if (!keyEl.value) throw new Error("Add a Gemini key. It stays in localStorage.");
+    let modelName = await geminiTryModel(keyEl.value);
     const parts = [{ text: prompt }];
     if (jpeg) parts.push({ inline_data: { mime_type: "image/jpeg", data: jpeg } });
-    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(modelEl.value) + ":generateContent", {
+    let response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(modelName) + ":generateContent", {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": keyEl.value },
       body: JSON.stringify({ contents: [{ role: "user", parts: parts }] }),
     });
-    const payload = await response.json();
+    let payload = await response.json();
+    if (!response.ok && response.status === 404) {
+      const message = payload.error && payload.error.message ? payload.error.message : "";
+      const named = message.match(/use\s+models\/([A-Za-z0-9][A-Za-z0-9._-]*)/i);
+      if (named && named[1] !== modelName) {
+        modelName = named[1];
+        modelEl.value = modelName;
+        remember();
+        response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(modelName) + ":generateContent", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-goog-api-key": keyEl.value },
+          body: JSON.stringify({ contents: [{ role: "user", parts: parts }] }),
+        });
+        payload = await response.json();
+      }
+    }
     if (!response.ok) throw new Error(payload.error && payload.error.message ? payload.error.message : "Gemini refused the request");
     text = ((payload.candidates || [])[0].content.parts || []).map(function (part) { return part.text || ""; }).join("");
   } else {
