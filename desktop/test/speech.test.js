@@ -101,6 +101,25 @@ test("empty and oversized recordings fail before a request", async function () {
   assert.equal(called, false);
 });
 
+test("a local wav goes to Ollama in the images field, not to Gemini", async function () {
+  let body;
+  const text = await transcribe({
+    ollamaBase: "http://127.0.0.1:11434/v1",
+    geminiModel: "gemini-2.0-flash",
+    geminiModelPin: true,
+    keys: { gemini: GEMINI_KEY },
+  }, Buffer.from("RIFF"), "audio/wav", async function (url, options) {
+    assert.equal(url, "http://127.0.0.1:11434/api/chat");
+    body = JSON.parse(options.body);
+    return jsonResponse({ message: { content: "open notes" } });
+  }, { hear: "lfm3-omni:latest", plan: "lfm3-omni:latest" });
+  assert.equal(text, "open notes");
+  assert.equal(body.model, "lfm3-omni:latest");
+  assert.equal(body.messages[0].images[0], Buffer.from("RIFF").toString("base64"));
+  assert.equal(Object.prototype.hasOwnProperty.call(body.messages[0], "audio"), false);
+  assert.match(body.messages[0].content, /Perform ASR in English/);
+});
+
 test("the desktop bar records the microphone and shows failures", function () {
   const bar = fs.readFileSync(path.join(__dirname, "../renderer/bar.js"), "utf8");
   const html = fs.readFileSync(path.join(__dirname, "../renderer/bar.html"), "utf8");
@@ -115,4 +134,7 @@ test("the desktop bar records the microphone and shows failures", function () {
   assert.match(html, /Hold Talk to speak/);
   assert.match(html, /Ctrl\+`/);
   assert.match(preload, /talk-cancel/);
+  assert.match(preload, /utter/);
+  assert.match(bar, /sendClip/);
+  assert.match(html, /live-audio.js/);
 });

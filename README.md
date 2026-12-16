@@ -73,7 +73,7 @@ scroll down
 
 Coordinates are 0–1000 across the primary display. `point` only moves the water pointer. `click` moves it and, when dry run is off, clicks.
 
-When dry run is off, Jal hides its own window, looks at the screen, does one click, keystroke, or typed string, then looks again. It keeps going until the task is done, the screen stops changing, or you press the stop shortcut. It does not fire a whole list of clicks from a single picture. Dry run still only shows the plan and speaks it. Jal does not change that setting for you. Turn **Dry run** off in the bar when you want real clicks. Send, delete, pay, and passwords still wait for Allow. Ctrl+Shift+Esc stops the current task. Replies are spoken with the system voice.
+When dry run is off, Jal hides its own window, looks at the screen, does one click, keystroke, or typed string, then looks again. It keeps going until the task is done, the screen stops changing, or you press the stop shortcut. It does not fire a whole list of clicks from a single picture. While a task is running it keeps the last few screenshots, about two per second, and sends the newest one plus the one from about a second earlier. That is the continuous view Ollama can actually take. Ollama does not accept a live video stream, even from lfm3-omni. Dry run still only shows the plan and speaks it. Jal does not change that setting for you. Turn **Dry run** off in the bar when you want real clicks. Send, delete, pay, and passwords still wait for Allow. Ctrl+Shift+Esc stops the current task, and so does moving the physical mouse. Replies are spoken with the system voice. `highlight` and `draw` mark the screen and do not click.
 
 `npm run doctor` prints the provider and whether a key is present. It does not print the key.
 
@@ -85,7 +85,7 @@ Environment variables, or a gitignored `jal.config.json` / the settings file in 
 | --- | --- | --- |
 | Gemini | `GEMINI_API_KEY` | `auto`: the current Flash model from the Gemini model list |
 | Groq | `GROQ_API_KEY` | `llama-3.3-70b-versatile`, Whisper `whisper-large-v3-turbo` |
-| Ollama | none | `http://127.0.0.1:11434/v1`, model `qwen2.5vl:7b` |
+| Ollama | none | `http://127.0.0.1:11434`, model chosen from what is installed |
 | LM Studio | none | `http://127.0.0.1:1234/v1` |
 | OpenAI-compatible | `OPENAI_API_KEY` if the server wants one | `OPENAI_BASE_URL` |
 
@@ -96,9 +96,9 @@ export JAL_PROVIDER=gemini
 
 Leave `geminiModel` unset, or set it to `auto`, and Jal asks Gemini which Flash model can generate content right now. That includes model names that did not exist when this version was built. A name you set with `geminiModel` or `JAL_MODEL` is used as-is. If Gemini says that model is no longer available, Jal switches to the model named in that reply, or to the newest listed Flash model, and saves that name. The previous built-in default, `gemini-2.0-flash`, is treated as `auto`.
 
-Copy `.env.example` for the full list. Ollama on a 12GB GPU: `ollama pull qwen2.5vl:7b`.
+Copy `.env.example` for the full list. When Ollama is running, Jal uses a local model that fits in 12 GB of GPU memory. It prefers `lfm3-omni` because that model sees screenshots and hears WAV. If it is not installed, Jal uses `qwen3.5:4b` or `gemma4:12b` to see, and `lfm3-audio` or `gemma4:12b` to hear. `gemma4:12b` thinks before it answers, so it is the slower choice. Models larger than 12 GB are not used for this loop. Set `JAL_LOCAL=0` to stay on the configured provider. Jal does not rewrite the settings file to do this.
 
-Speech: hold Talk, or press `` Ctrl+` ``. Jal records the microphone and sends that clip to Gemini when `GEMINI_API_KEY` is set. That is the same key planning already uses. With no Gemini key, Jal uses Groq Whisper when `GROQ_API_KEY` is set, or a Whisper server at `JAL_WHISPER_URL` (default `http://127.0.0.1:8178/v1/audio/transcriptions`). The desktop app does not use the browser speech recognizer, because that request fails inside Electron. If the microphone or transcription fails, the bar shows the reason. Replies use the operating system voice. Typing always works.
+Speech: hold Talk, or press `` Ctrl+` ``. The second press still sends. With `lfm3-omni` or another local hearing model, Jal records 16-bit WAV and can act on a phrase while you are still speaking. A later phrase interrupts the task. The same WAV path is how Ollama hears; it does not take a live audio socket, and its `audio` field is ignored, so the clip is sent as an image blob. Without a local hearing model, Jal sends the clip to Gemini when `GEMINI_API_KEY` is set. That is the same key planning already uses. With no Gemini key, Jal uses Groq Whisper when `GROQ_API_KEY` is set, or a Whisper server at `JAL_WHISPER_URL` (default `http://127.0.0.1:8178/v1/audio/transcriptions`). The desktop app does not use the browser speech recognizer, because that request fails inside Electron. If the microphone or transcription fails, the bar shows the reason. lfm3-omni has spoken voices, and Jal asks it for text. The reply is then spoken with the operating system voice. Typing always works. You can ask Jal to say something or to type it, and it can switch on the next look.
 
 ## Hotkeys
 

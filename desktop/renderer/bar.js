@@ -19,6 +19,15 @@ let streamRef = null;
 let stopWait = null;
 let chunks = [];
 let capTimer = null;
+let localHear = false;
+let pcmEar = null;
+let pcmCtx = null;
+let pcmSource = null;
+let pcmProc = null;
+let pcmSink = null;
+let lastUttered = "";
+let sendingAudio = false;
+let pendingClip = null;
 
 function render(state) {
   if (!state) return;
@@ -27,9 +36,14 @@ function render(state) {
   guide.checked = state.mode === "guide";
   review.checked = Boolean(state.confirmAll);
   pair.textContent = "Pairing code " + state.pairingCode + "  ·  ws://127.0.0.1:" + state.port;
-  if (state.dryRun) statusEl.textContent = "Dry run is on. Jal will not click.";
-  else if (state.mode === "guide") statusEl.textContent = "Guide only";
-  else statusEl.textContent = "Live. Jal will click and type.";
+  localHear = Boolean(state.hardware && state.hardware.hear);
+  const localNote = state.hardware && state.hardware.plan ? " Local model " + state.hardware.plan + "." : "";
+  if (state.dryRun) statusEl.textContent = "Dry run is on. Jal will not click." + localNote;
+  else if (state.mode === "guide") statusEl.textContent = "Guide only." + localNote;
+  else statusEl.textContent = "Live. Jal will click and type." + localNote;
+  if (phase === "idle" && localHear && heardEl.textContent === HINT) {
+    heardEl.textContent = HINT + " Jal can act on a phrase before you finish, and a new phrase interrupts.";
+  }
 }
 
 function showStatus(outcome) {
@@ -120,10 +134,121 @@ function clearCap() {
   capTimer = null;
 }
 
+function stopPcm() {
+  if (pcmProc) {
+    try { pcmProc.onaudioprocess = null; } catch (err) { /* already disconnected */ }
+    try { pcmProc.disconnect(); } catch (err) { /* already disconnected */ }
+  }
+  if (pcmSource) {
+    try { pcmSource.disconnect(); } catch (err) { /* already disconnected */ }
+  }
+  if (pcmSink) {
+    try { pcmSink.disconnect(); } catch (err) { /* already disconnected */ }
+  }
+  if (pcmCtx) {
+    try { pcmCtx.close(); } catch (err) { /* already closed */ }
+  }
+  pcmProc = null;
+  pcmSource = null;
+  pcmSink = null;
+  pcmCtx = null;
+  pcmEar = null;
+}
+
+function startPcm(stream, id) {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx || !window.JalLive) throw new Error("no pcm");
+  try {
+    pcmCtx = new AudioCtx({ sampleRate: 16000 });
+  } catch (err) {
+    pcmCtx = new AudioCtx();
+  }
+  const rate = pcmCtx.sampleRate || 16000;
+  pcmEar = window.JalLive.createPhraseEar({ sampleRate: rate });
+  pcmSource = pcmCtx.createMediaStreamSource(stream);
+  pcmProc = pcmCtx.createScriptProcessor(4096, 1, 1);
+  pcmSink = pcmCtx.createGain();
+  pcmSink.gain.value = 0;
+  pcmProc.onaudioprocess = function (event) {
+    if (id !== session || phase !== "recording" || !pcmEar) return;
+    const channel = event.inputBuffer.getChannelData(0);
+    const copy = new Float32Array(channel.length);
+    copy.set(channel);
+    const events = pcmEar.push(copy, Date.now());
+    events.forEach(function (item) { sendClip(item.wav, item.type, id); });
+  };
+  pcmSource.connect(pcmProc);
+  pcmProc.connect(pcmSink);
+  pcmSink.connect(pcmCtx.destination);
+  streamRef = stream;
+  phase = "recording";
+  clearCap();
+  capTimer = setTimeout(function () { finishTalk(false); }, 20000);
+}
+
+async function sendClip(wav, kind, id) {
+  if (wav) pendingClip = { wav: wav, kind: kind, id: id };
+  if (sendingAudio) return;
+  sendingAudio = true;
+  try {
+    while (pendingClip) {
+      const job = pendingClip;
+      pendingClip = null;
+      let text = "";
+      try {
+        text = await window.jal.transcribe(Array.from(job.wav), "audio/wav");
+      } catch (err) {
+        if (job.id === session) heardEl.textContent = visibleError(err);
+        continue;
+      }
+      if (job.id !== session || !text || text.length < 2 || text === lastUttered) continue;
+      lastUttered = text;
+      heardEl.textContent = text;
+      if (job.kind === "final") await submit(text);
+      else await window.jal.utter(text);
+    }
+  } finally {
+    sendingAudio = false;
+    if (pendingClip) sendClip(null, null, id);
+  }
+}
+
+async function finishPcm(cancel, id, started) {
+  clearCap();
+  setTalking(false);
+  const wav = pcmEar ? pcmEar.flush() : null;
+  const live = streamRef;
+  stopPcm();
+  streamRef = null;
+  recorder = null;
+  stopWait = null;
+  if (live) live.getTracks().forEach(function (track) { track.stop(); });
+  if (started === "starting" || cancel) {
+    pendingClip = null;
+    if (started === "starting") session += 1;
+    if (id === session) {
+      phase = "idle";
+      heardEl.textContent = cancel || started === "starting" ? (cancel ? "Stopped." : HINT) : "Stopped.";
+    }
+    return;
+  }
+  phase = "transcribing";
+  try {
+    if (wav) await sendClip(wav, "final", id);
+    else if (id === session && !lastUttered) {
+      heardEl.textContent = "I didn't hear anything. Hold Talk a little longer, or type it.";
+    }
+  } finally {
+    if (id === session) phase = "idle";
+  }
+}
+
 async function startTalk(viaShortcut) {
   if (phase !== "idle") return;
   const id = session + 1;
   session = id;
+  lastUttered = "";
+  pendingClip = null;
   phase = "starting";
   setTalking(true);
   heardEl.textContent = viaShortcut ? "Listening… press the shortcut again to send." : "Listening… release to send.";
@@ -140,6 +265,14 @@ async function startTalk(viaShortcut) {
   if (id !== session || phase !== "starting") {
     stream.getTracks().forEach(function (track) { track.stop(); });
     return;
+  }
+  if (localHear && window.JalLive) {
+    try {
+      startPcm(stream, id);
+      return;
+    } catch (err) {
+      stopPcm();
+    }
   }
   let rec;
   try {
@@ -171,6 +304,10 @@ async function finishTalk(cancel) {
   if (phase === "idle" || phase === "transcribing") return;
   const started = phase;
   const id = session;
+  if (pcmEar || pcmCtx) {
+    await finishPcm(cancel, id, started);
+    return;
+  }
   const rec = recorder;
   const live = streamRef;
   const wait = stopWait;

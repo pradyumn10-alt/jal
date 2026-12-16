@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld("jal", {
   confirm: (allow) => ipcRenderer.invoke("confirm", allow),
   stop: () => ipcRenderer.invoke("stop"),
   transcribe: (bytes, mime) => ipcRenderer.invoke("transcribe", bytes, mime),
+  utter: (text) => ipcRenderer.invoke("utter", text),
   updateSettings: (patch) => ipcRenderer.invoke("settings", patch),
   state: () => ipcRenderer.invoke("state"),
   openPrivacy: (kind) => ipcRenderer.invoke("open-privacy", kind),

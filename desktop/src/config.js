@@ -15,7 +15,7 @@ const DEFAULTS = {
   groqModel: "llama-3.3-70b-versatile",
   groqWhisperModel: "whisper-large-v3-turbo",
   ollamaBase: "http://127.0.0.1:11434/v1",
-  ollamaModel: "qwen2.5vl:7b",
+  ollamaModel: "lfm3-omni",
   lmstudioBase: "http://127.0.0.1:1234/v1",
   lmstudioModel: "local-model",
   openaiBase: "https://api.openai.com/v1",

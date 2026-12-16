@@ -6,9 +6,12 @@
   <style>
     html, body { margin: 0; background: transparent; overflow: hidden; }
     canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+    #marks { z-index: 1; }
+    #stage { z-index: 2; }
   </style>
 </head>
 <body>
+  <canvas id="marks"></canvas>
   <canvas id="stage"></canvas>
   <script src="vendor/pointer/jal-pointer.js"></script>
   <script src="overlay.js"></script>

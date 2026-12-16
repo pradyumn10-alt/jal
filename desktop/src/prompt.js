@@ -20,14 +20,19 @@ function plannerPrompt(goal, context) {
   if (extra.unchanged) {
     lines.push("", "The previous action did not change the screen. Choose a different control, or finish.");
   }
+  if (extra.frames > 1) {
+    lines.push("", "The attached images are the same screen a moment apart, oldest first. Act on the newest one.");
+  }
   lines.push(
     "",
     "Reply with one JSON object and nothing else:",
     '{"say":"short spoken line","actions":[{"op":"click","x":500,"y":400,"label":"Save"}]}',
     "Return only the next action. Jal will look at the screen again after it.",
     "x and y are integers from 0 to 1000. (0,0) is the top-left of the image and (1000,1000) is the bottom-right.",
-    "Allowed op values: point, move, click, double_click, right_click, drag, scroll, type, key, wait, open, say, done.",
-    "drag uses x,y,x2,y2. scroll uses dy (negative means down). type uses text. key uses key such as enter or ctrl+a. open uses name or an https URL. wait uses ms, at most 2000.",
+    "Allowed op values: point, move, click, double_click, right_click, drag, scroll, type, key, wait, open, say, done, highlight, draw.",
+    "drag, highlight, and draw use x,y,x2,y2. highlight draws a box and draw draws a line. Neither one clicks.",
+    "scroll uses dy (negative means down). type uses text. key uses key such as enter or ctrl+a. open uses name or an https URL. wait uses ms, at most 2000.",
+    "If the person wants to hear an answer, use say. If they want it written into an app, use type. You can switch on a later look.",
     "Point at a control in the same step as clicking it so the pointer can be seen.",
     "Do not invent passwords or payment details. If the task would send, delete, pay, or type a password, still include the action. A local check asks the person before it runs.",
     "When the task is finished, or you only need to answer, use say and done."

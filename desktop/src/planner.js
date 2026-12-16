@@ -92,7 +92,7 @@ async function runTurn(options) {
     if (signal && signal.aborted) {
       return { status: "stopped", plan: preview, executed: executed };
     }
-    const visual = action.op === "point" || action.op === "say" || action.op === "done";
+    const visual = action.op === "point" || action.op === "say" || action.op === "done" || action.op === "highlight" || action.op === "draw";
     if (!opts.dryRun && !visual && opts.executor) {
       await opts.executor.perform(action, signal);
     }

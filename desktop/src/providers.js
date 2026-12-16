@@ -90,7 +90,7 @@ function buildRequest(cfg, input) {
       key = cfg.keys && cfg.keys.groq ? cfg.keys.groq : "";
     } else if (provider === "ollama") {
       base = assertHttpBase(cfg.ollamaBase || "http://127.0.0.1:11434/v1");
-      model = assertModel(cfg.ollamaModel || "qwen2.5vl:7b");
+      model = assertModel(cfg.ollamaModel || "lfm3-omni");
     } else if (provider === "lmstudio") {
       base = assertHttpBase(cfg.lmstudioBase || "http://127.0.0.1:1234/v1");
       model = assertModel(cfg.lmstudioModel || "local-model");

@@ -21,8 +21,9 @@ Jal still does not vendor those repositories. The behaviors below are rewritten 
 - Spoken opens for Notepad, Calculator, Explorer, Chrome, Edge, and Settings run with no model call.
 - If the screen does not change, the same click is not repeated.
 - A saved Gemini model that Google retires is replaced from the error text or the live model list. `geminiModel: auto` asks for the current Flash model, including names this build has never seen.
+- On a machine with Ollama, planning and hearing use a local model that fits in 12 GB. `lfm3-omni` is preferred. It sees still screenshots and hears WAV. The loop keeps the newest frame and one from about a second earlier. A phrase can start or correct a task before the button is released. Highlight and draw mark the screen. Moving the physical mouse stops the task.
 
-Gemini Live and OpenAI Realtime streaming, Codex sign-in, and bundled OCR model files are still not in Jal. The observe-and-act loop covers the desktop task without a second app.
+Ollama does not accept a live video stream or a duplex audio socket for these models. lfm3-omni can speak, and Jal asks it for text, then uses the system voice. Gemini Live, OpenAI Realtime streaming, Codex sign-in, and bundled OCR model files are still not in Jal.
 
 ## Why this base
 

@@ -13,9 +13,16 @@ const { runSession } = require("./session");
 const { planWithProvider } = require("./providers");
 const { PlatformExecutor } = require("./executor");
 const { startBridge, listen, pairingCode } = require("./bridge");
-const { transcribe } = require("./speech");
+const { transcribe, audioMime, speechRoute } = require("./speech");
 const { registerAppShortcuts, ACCELERATORS } = require("./shortcuts");
 const { speak, resetSpeech } = require("./voice");
+const {
+  probeHardware,
+  planLocal,
+  createFrameRing,
+  framesForModel,
+  mouseShouldStop,
+} = require("./hardware");
 
 let cfg = loadConfig();
 let code = pairingCode();
@@ -30,6 +37,16 @@ let busy = false;
 let taskGeneration = 0;
 let parked = null;
 let displayScale = 1;
+let displayOrigin = { x: 0, y: 0 };
+let hardware = null;
+let hardwareAt = 0;
+let followUp = null;
+let ownMoveUntil = 0;
+let mouseAnchor = null;
+let mouseTimer = null;
+let watchTimer = null;
+let showMarks = false;
+const frameRing = createFrameRing(4);
 
 function renderer(file) {
   return path.join(__dirname, "../renderer", file);
@@ -56,8 +73,12 @@ function allowMicrophone(ses) {
   });
 }
 
+function publicState() {
+  return Object.assign(publicConfig(cfg), { pairingCode: code, hardware: hardware, permissions: macPermissions() });
+}
+
 function broadcastState() {
-  send(bar, "state", Object.assign(publicConfig(cfg), { pairingCode: code }));
+  send(bar, "state", Object.assign(publicConfig(cfg), { pairingCode: code, hardware: hardware }));
 }
 
 function delay(ms) {
@@ -103,6 +124,7 @@ async function captureScreen() {
   const source = sources.find(function (item) { return String(item.display_id) === String(display.id); }) || sources[0];
   const jpeg = source ? source.thumbnail.toJPEG(70) : Buffer.alloc(0);
   displayScale = display.scaleFactor || 1;
+  displayOrigin = { x: display.bounds.x, y: display.bounds.y };
   return {
     width: display.size.width,
     height: display.size.height,
@@ -114,10 +136,63 @@ async function captureScreen() {
   };
 }
 
+function stopWatch() {
+  if (watchTimer) clearInterval(watchTimer);
+  watchTimer = null;
+}
+
+async function watchOnce() {
+  if (!parked) return;
+  try {
+    frameRing.push(await captureScreen());
+  } catch (err) { /* the next tick tries again */ }
+  if (showMarks && overlay && !overlay.isDestroyed()) overlay.showInactive();
+}
+
+function startWatch() {
+  stopWatch();
+  watchTimer = setInterval(watchOnce, 500);
+}
+
+function stopMouseGuard() {
+  if (mouseTimer) clearInterval(mouseTimer);
+  mouseTimer = null;
+}
+
+function startMouseGuard(signal) {
+  stopMouseGuard();
+  try { mouseAnchor = screen.getCursorScreenPoint(); } catch (err) { mouseAnchor = null; }
+  mouseTimer = setInterval(function () {
+    if (signal.aborted || !mouseAnchor) return;
+    let current;
+    try { current = screen.getCursorScreenPoint(); } catch (err) { return; }
+    if (mouseShouldStop(mouseAnchor, current, ownMoveUntil, Date.now(), 24)) {
+      stopAll("Stopped because the mouse moved.");
+    }
+  }, 100);
+}
+
 async function captureForTask() {
   parkChrome();
   await delay(80);
-  return captureScreen();
+  const fresh = await captureScreen();
+  frameRing.push(fresh);
+  fresh.frames = framesForModel(frameRing.all());
+  if (showMarks && overlay && !overlay.isDestroyed()) overlay.showInactive();
+  return fresh;
+}
+
+async function ensureHardware() {
+  if (hardware && (hardware.plan || hardware.hear)) return hardware;
+  if (Date.now() - hardwareAt < 30000) return hardware;
+  hardwareAt = Date.now();
+  try {
+    hardware = await probeHardware(cfg);
+  } catch (err) {
+    hardware = null;
+  }
+  broadcastState();
+  return hardware;
 }
 
 function createOverlay() {
@@ -216,7 +291,9 @@ function saveSettings() {
   fs.writeFileSync(file, JSON.stringify(current, null, 2));
 }
 
-function stopAll() {
+function stopAll(message) {
+  followUp = null;
+  showMarks = false;
   if (controller) controller.abort();
   if (pendingConfirm) {
     pendingConfirm(false);
@@ -224,7 +301,28 @@ function stopAll() {
   }
   send(overlay, "pointer", { type: "hide" });
   send(bar, "talk-cancel", {});
-  send(bar, "status", { status: "stopped", plan: { say: "Stopped.", lines: [], risk: { risky: false, reasons: [] } } });
+  const line = message || "Stopped.";
+  send(bar, "status", { status: "stopped", plan: { say: line, lines: [line], risk: { risky: false, reasons: [] } } });
+  if (message) say(message);
+}
+
+function queueUtterance(text) {
+  const goal = String(text || "").trim();
+  if (!goal) return;
+  if (/^(stop|cancel|never mind|nevermind)$/i.test(goal)) {
+    stopAll("Stopped.");
+    return;
+  }
+  if (busy && controller) {
+    followUp = goal;
+    controller.abort();
+    if (pendingConfirm) {
+      pendingConfirm(false);
+      pendingConfirm = null;
+    }
+    return;
+  }
+  handleGoal(goal);
 }
 
 function showBar() {
@@ -263,6 +361,7 @@ function waitForConfirm(outcome) {
 
 async function handleGoal(goal, extra) {
   const opts = extra || {};
+  if (!opts.follow) followUp = null;
   const mine = ++taskGeneration;
   if (controller) controller.abort();
   if (pendingConfirm) {
@@ -270,12 +369,17 @@ async function handleGoal(goal, extra) {
     pendingConfirm = null;
   }
   busy = true;
+  showMarks = false;
   controller = new AbortController();
   const signal = controller.signal;
   resetSpeech();
   const dryRun = typeof opts.dryRun === "boolean" ? opts.dryRun : cfg.dryRun;
   const mode = opts.mode === "guide" || opts.mode === "act" ? opts.mode : cfg.mode;
   try {
+    if (!opts.screen) {
+      startWatch();
+      startMouseGuard(signal);
+    }
     const outcome = await runSession({
       goal: goal,
       dryRun: dryRun,
@@ -289,11 +393,26 @@ async function handleGoal(goal, extra) {
         scaleFactor: function () { return displayScale; },
       }),
       model: {
-        plan: function (input) {
+        plan: async function (input) {
           const shot = input.screen || {};
+          const hw = await ensureHardware();
+          if (hw && hw.plan) {
+            try {
+              return await planLocal(cfg, hw, {
+                goal: input.goal,
+                history: input.history || [],
+                unchanged: Boolean(input.unchanged),
+                signal: signal,
+                screen: shot,
+              });
+            } catch (err) {
+              if (signal.aborted || err.name === "AbortError") throw err;
+              if (!(cfg.keys && cfg.keys.gemini)) throw err;
+            }
+          }
           return planWithProvider(cfg, {
             goal: input.goal,
-            jpegBase64: shot.jpegBase64 || "",
+            jpegBase64: shot.jpegBase64 || (shot.frames && shot.frames[shot.frames.length - 1]) || "",
             history: input.history || [],
             unchanged: Boolean(input.unchanged),
           });
@@ -301,6 +420,28 @@ async function handleGoal(goal, extra) {
       },
       onAction: async function (action) {
         if (action.op === "say") say(action.text);
+        if (action.op === "highlight" || action.op === "draw") {
+          showMarks = true;
+          if (overlay && !overlay.isDestroyed()) {
+            overlay.showInactive();
+            send(overlay, "pointer", {
+              type: "mark",
+              shape: action.op === "draw" ? "line" : "box",
+              x: action.px,
+              y: action.py,
+              x2: action.px2,
+              y2: action.py2,
+              label: action.label || "",
+            });
+          }
+          return;
+        }
+        if (action.px != null) {
+          ownMoveUntil = Date.now() + 800;
+          const endX = action.op === "drag" && action.px2 != null ? action.px2 : action.px;
+          const endY = action.op === "drag" && action.py2 != null ? action.py2 : action.py;
+          mouseAnchor = { x: displayOrigin.x + endX, y: displayOrigin.y + endY };
+        }
         if (overlay && !overlay.isDestroyed() && action.px != null) {
           overlay.showInactive();
           send(overlay, "pointer", {
@@ -311,7 +452,7 @@ async function handleGoal(goal, extra) {
             label: action.label || "",
           });
           await delay(180);
-          if (!overlay.isDestroyed()) overlay.hide();
+          if (!overlay.isDestroyed() && !showMarks) overlay.hide();
         }
       },
       confirmRisk: async function (pending) {
@@ -328,19 +469,31 @@ async function handleGoal(goal, extra) {
         if (mine === taskGeneration) send(bar, "status", update);
       },
     });
-    if (mine !== taskGeneration) return outcome;
+    if (mine !== taskGeneration || signal.aborted) return outcome;
     send(bar, "status", outcome);
     if (outcome.plan && outcome.plan.say) say(outcome.plan.say);
     return outcome;
   } catch (err) {
+    if (signal.aborted || err.name === "AbortError") {
+      return { status: "stopped", plan: { say: "Stopped.", lines: [], risk: { risky: false, reasons: [] } } };
+    }
     const failure = { status: "error", plan: { say: err.message, lines: [], risk: { risky: false, reasons: [] } } };
     if (mine === taskGeneration) send(bar, "status", failure);
     return failure;
   } finally {
-    restoreChrome();
     if (mine === taskGeneration) {
+      stopWatch();
+      stopMouseGuard();
       busy = false;
-      send(overlay, "pointer", { type: "hide" });
+      const next = followUp;
+      followUp = null;
+      if (next) {
+        handleGoal(next, { follow: true });
+      } else {
+        showMarks = false;
+        restoreChrome();
+        send(overlay, "pointer", { type: "hide" });
+      }
     }
   }
 }
@@ -387,6 +540,7 @@ app.whenReady().then(async function () {
   });
   await listen(bridge);
   broadcastState();
+  ensureHardware();
   if (failedShortcuts.indexOf(ACCELERATORS.openTalk) !== -1 && bar) {
     const note = function () {
       send(bar, "status", {
@@ -405,7 +559,7 @@ app.on("will-quit", function () {
 });
 
 ipcMain.handle("state", function () {
-  return Object.assign(publicConfig(cfg), { pairingCode: code, permissions: macPermissions() });
+  return publicState();
 });
 
 ipcMain.handle("submit", function (_event, goal) {
@@ -427,8 +581,21 @@ ipcMain.handle("stop", function () {
   return { ok: true };
 });
 
-ipcMain.handle("transcribe", function (_event, bytes, mime) {
+ipcMain.handle("utter", function (_event, text) {
+  queueUtterance(text);
+  return { ok: true };
+});
+
+ipcMain.handle("transcribe", async function (_event, bytes, mime) {
   const data = Buffer.from(bytes);
+  const hw = await ensureHardware();
+  if (hw && hw.hear && audioMime(mime) === "audio/wav") {
+    try {
+      return await transcribe(cfg, data, mime, fetch, hw);
+    } catch (err) {
+      if (!speechRoute(cfg)) throw err;
+    }
+  }
   return transcribe(cfg, data, mime);
 });
 

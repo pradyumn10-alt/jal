@@ -21,6 +21,8 @@ const OPS = new Set([
   "open",
   "say",
   "done",
+  "highlight",
+  "draw",
 ]);
 
 const POINT_OPS = new Set(["point", "move", "click", "double_click", "right_click"]);
@@ -47,10 +49,14 @@ function normalizeAction(raw) {
     action.x = x;
     action.y = y;
   }
-  if (op === "drag") {
+  if (op === "drag" || op === "highlight" || op === "draw") {
+    const x = clampCoord(raw.x);
+    const y = clampCoord(raw.y);
     const x2 = clampCoord(raw.x2);
     const y2 = clampCoord(raw.y2);
-    if (x2 == null || y2 == null) return null;
+    if (x == null || y == null || x2 == null || y2 == null) return null;
+    action.x = x;
+    action.y = y;
     action.x2 = x2;
     action.y2 = y2;
   }
@@ -192,6 +198,8 @@ function describeAction(action) {
   if (action.op === "open") return "Open " + action.name;
   if (action.op === "wait") return "Wait " + action.ms + " ms";
   if (action.op === "done") return "Done";
+  if (action.op === "highlight") return "Highlight" + (action.label ? " " + action.label : "");
+  if (action.op === "draw") return "Draw on the screen";
   const where = action.x != null ? " at " + action.x + ", " + action.y : "";
   const label = action.label ? " (" + action.label + ")" : "";
   return action.op.replace("_", " ") + where + label;

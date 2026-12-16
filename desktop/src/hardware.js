@@ -1,0 +1,204 @@
+/**
+ * Local model choice and the Ollama chat call for the laptop GPU.
+ * Copyright 2026 Shunya Bots
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Checked on the laptop with ollama show, 16 Dec 2026:
+ * lfm3-omni sees, hears, and has spoken voices. lfm3-audio hears and speaks
+ * but does not see. gemma4:12b sees and hears, and it thinks.
+ * Ollama's chat API does not accept a video stream. Recent JPEGs are the
+ * closest input that API actually runs. WAV is sent in the images field
+ * because the audio field is ignored. The reply is text; the system voice
+ * speaks it. The model's own speech channel is not a live duplex stream.
+ */
+
+const { plannerPrompt } = require("./prompt");
+const { parsePlan } = require("./actions");
+
+const REALTIME_BYTES = 12 * 1024 * 1024 * 1024;
+
+const KNOWN = [
+  { match: "lfm3-omni", sees: true, hears: true },
+  { match: "lfm3-audio", sees: false, hears: true },
+  { match: "qwen3.5:4b", sees: true, hears: false },
+  { match: "gemma4:12b", sees: true, hears: true },
+];
+
+function nameMatches(name, match) {
+  const value = String(name || "").toLowerCase();
+  const wanted = String(match || "").toLowerCase();
+  return value === wanted || value.startsWith(wanted + ":") || value.startsWith(wanted + "-");
+}
+
+function fits(model) {
+  const size = Number(model && model.size) || 0;
+  return size === 0 || size <= REALTIME_BYTES;
+}
+
+function pickHardware(models) {
+  const installed = (models || []).filter(fits);
+  let plan = null;
+  let hear = null;
+  KNOWN.forEach(function (spec) {
+    const found = installed.find(function (item) { return nameMatches(item.name, spec.match); });
+    if (!found) return;
+    if (spec.sees && !plan) plan = found.name;
+    if (spec.hears && !hear) hear = found.name;
+  });
+  if (!plan && !hear) return null;
+  let note = "No installed vision model fits in 12 GB.";
+  if (plan && nameMatches(plan, "gemma4:12b")) {
+    note = "Local gemma4:12b sees and hears. It thinks before it answers, so it is slower than lfm3-omni. Ollama still does not accept a live video stream.";
+  } else if (plan) {
+    note = "Local " + plan + " looks at recent screenshots. Ollama does not accept a live video stream from this model.";
+  }
+  return { plan: plan, hear: hear, note: note };
+}
+
+function ollamaOrigin(base) {
+  const url = new URL(base || "http://127.0.0.1:11434/v1");
+  return url.origin;
+}
+
+function bareBase64(value) {
+  const text = String(value || "");
+  const comma = text.indexOf(",");
+  if (text.slice(0, 5) === "data:" && comma >= 0) return text.slice(comma + 1);
+  return text;
+}
+
+function framesForModel(shots) {
+  const list = (shots || []).filter(function (shot) { return shot && shot.jpegBase64; });
+  if (!list.length) return [];
+  const newest = list[list.length - 1];
+  const older = list.length >= 3 ? list[list.length - 3] : list[0];
+  if (older === newest || older.jpegBase64 === newest.jpegBase64) return [newest.jpegBase64];
+  return [older.jpegBase64, newest.jpegBase64];
+}
+
+function createFrameRing(limit) {
+  const frames = [];
+  const cap = limit || 4;
+  return {
+    push: function (shot) {
+      if (!shot) return;
+      frames.push(shot);
+      while (frames.length > cap) frames.shift();
+    },
+    all: function () { return frames.slice(); },
+  };
+}
+
+function mouseShouldStop(anchor, current, ownUntil, now, threshold) {
+  if (!anchor || !current) return false;
+  if (now < ownUntil) return false;
+  const dx = Number(current.x) - Number(anchor.x);
+  const dy = Number(current.y) - Number(anchor.y);
+  return Math.hypot(dx, dy) >= (threshold || 24);
+}
+
+async function probeHardware(cfg, fetchImpl) {
+  if (process.env.JAL_LOCAL === "0") return null;
+  const fetchFn = fetchImpl || fetch;
+  const origin = ollamaOrigin(cfg && cfg.ollamaBase);
+  let response;
+  try {
+    response = await fetchFn(origin + "/api/tags", { method: "GET" });
+  } catch (err) {
+    return null;
+  }
+  if (!response || !response.ok) return null;
+  let payload;
+  try {
+    payload = typeof response.json === "function" ? await response.json() : JSON.parse(await response.text());
+  } catch (err) {
+    return null;
+  }
+  const models = (payload && payload.models || []).map(function (item) {
+    return { name: item.name || item.model || "", size: Number(item.size) || 0 };
+  });
+  return pickHardware(models);
+}
+
+function chatBody(model, content, images) {
+  const message = { role: "user", content: content };
+  if (images && images.length) message.images = images;
+  return {
+    model: model,
+    stream: false,
+    messages: [message],
+    options: { temperature: 0, num_predict: 600 },
+  };
+}
+
+async function ollamaChat(origin, model, content, images, fetchFn, signal) {
+  let response;
+  try {
+    response = await fetchFn(origin + "/api/chat", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(chatBody(model, content, images)),
+      signal: signal,
+    });
+  } catch (err) {
+    if (err && err.name === "AbortError") throw err;
+    const error = new Error("Ollama didn't connect at " + origin + ".");
+    error.code = "network";
+    throw error;
+  }
+  const raw = await response.text();
+  if (!response.ok) {
+    const error = new Error("Ollama returned " + response.status + ": " + String(raw || "").slice(0, 180));
+    error.code = "provider_status";
+    throw error;
+  }
+  let payload;
+  try {
+    payload = JSON.parse(raw);
+  } catch (err) {
+    const error = new Error("Ollama returned something Jal couldn't read.");
+    error.code = "provider_body";
+    throw error;
+  }
+  const message = payload && payload.message;
+  return message && message.content ? String(message.content) : "";
+}
+
+async function planLocal(cfg, hardware, input, fetchImpl) {
+  if (!hardware || !hardware.plan) {
+    const error = new Error("no local vision model");
+    error.code = "no_model";
+    throw error;
+  }
+  const shot = input && input.screen || {};
+  const listed = (shot.frames && shot.frames.length) ? shot.frames : (shot.jpegBase64 ? [shot.jpegBase64] : []);
+  const images = listed.map(bareBase64).filter(Boolean).slice(0, 2);
+  const prompt = "Respond in text.\n" + plannerPrompt(input.goal, {
+    history: input.history || [],
+    unchanged: Boolean(input.unchanged),
+    frames: images.length,
+  });
+  const text = await ollamaChat(
+    ollamaOrigin(cfg && cfg.ollamaBase),
+    hardware.plan,
+    prompt,
+    images,
+    fetchImpl || fetch,
+    input && input.signal
+  );
+  return parsePlan(text);
+}
+
+module.exports = {
+  REALTIME_BYTES: REALTIME_BYTES,
+  pickHardware: pickHardware,
+  ollamaOrigin: ollamaOrigin,
+  framesForModel: framesForModel,
+  createFrameRing: createFrameRing,
+  mouseShouldStop: mouseShouldStop,
+  probeHardware: probeHardware,
+  chatBody: chatBody,
+  planLocal: planLocal,
+  ollamaChat: ollamaChat,
+  bareBase64: bareBase64,
+};

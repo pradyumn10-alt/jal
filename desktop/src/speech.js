@@ -8,6 +8,7 @@
 
 const { redact } = require("./providers");
 const { postGemini } = require("./gemini-model");
+const { ollamaChat, ollamaOrigin } = require("./hardware");
 
 const MAX_AUDIO_BYTES = 8_000_000;
 const TRANSCRIBE_PROMPT = "Transcribe the spoken words in this audio exactly. Reply with only those words. If nobody is speaking, reply with nothing.";
@@ -138,13 +139,29 @@ async function transcribeWhisper(cfg, bytes, mime, fetchFn, route) {
   return cleanTranscript(payload.text || "");
 }
 
-async function transcribe(cfg, bytes, mime, fetchImpl) {
+async function transcribeLocal(cfg, model, bytes, fetchFn) {
+  const text = await ollamaChat(
+    ollamaOrigin(cfg && cfg.ollamaBase),
+    model,
+    "Perform ASR in English. Reply with only the spoken words. If nobody is speaking, reply with nothing.",
+    [Buffer.from(bytes).toString("base64")],
+    fetchFn
+  );
+  const spoken = cleanTranscript(text);
+  if (/^(nothing|silence|no speech|n\/a)$/i.test(spoken)) return "";
+  return spoken;
+}
+
+async function transcribe(cfg, bytes, mime, fetchImpl, hardware) {
   const fetchFn = fetchImpl || fetch;
   if (!bytes || !Buffer.byteLength(bytes)) {
     throw fail("The recording was empty. Hold Talk a little longer, or type instead.", "stt_empty");
   }
   if (Buffer.byteLength(bytes) > MAX_AUDIO_BYTES) {
     throw fail("That recording is too long. Hold Talk for a shorter phrase.", "stt_too_big");
+  }
+  if (hardware && hardware.hear && audioMime(mime) === "audio/wav") {
+    return transcribeLocal(cfg, hardware.hear, bytes, fetchFn);
   }
   const route = speechRoute(cfg);
   if (!route) {
