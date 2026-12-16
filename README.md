@@ -8,15 +8,23 @@ The public source and the Windows and macOS installers are at [github.com/pradyu
 
 No administrator account is required.
 
-**Windows.** Run `Jal-Setup-0.1.1-x64.exe`. It installs for the current user in `%LOCALAPPDATA%\Programs\Jal`, adds Desktop and Start menu shortcuts, and opens Jal when it finishes. It does not write HKLM, a firewall rule, a Windows service, or a startup entry. Hotkeys stay in your session. Settings stay in `%APPDATA%\Jal`.
+**Windows.** Run `Jal-Setup-0.1.2-x64.exe`. It installs for the current user in `%LOCALAPPDATA%\Programs\Jal`, adds Desktop and Start menu shortcuts, and opens Jal when it finishes. It does not write HKLM, a firewall rule, a Windows service, or a startup entry. Hotkeys stay in your session. Settings stay in `%APPDATA%\Jal`.
 
 SmartScreen warns because the build is unsigned. Choose **More info**, then **Run anyway**.
 
-`Jal-0.1.1-portable-x64.exe` is the same app with nothing to install. Run that file.
+`Jal-0.1.2-portable-x64.exe` is the same app with nothing to install. Run that file.
 
-**macOS.** Open the disk image and drag Jal to Applications. Jal also runs from `~/Applications`. There is no package installer and no privileged helper.
+**macOS.** Open the disk image and drag Jal to Applications, or to `~/Applications`. There is no package installer and no privileged helper. The app is ad-hoc signed on the build machine. There is no Apple Developer ID, so macOS still shows an unidentified-developer warning.
 
-Gatekeeper warns because the build is unsigned. Right-click Jal and choose **Open**. If macOS still blocks it, use System Settings → Privacy & Security → **Open Anyway**. Then allow Accessibility, Screen Recording, and Microphone. Without Accessibility, Jal can still point.
+Right-click Jal and choose **Open**. On macOS 15 and later, if that dialog only offers Done, use System Settings → Privacy & Security → **Open Anyway**. Then allow Accessibility and Screen Recording.
+
+If Finder says Jal is damaged and can’t be opened, double-click **Fix Jal if blocked** on the disk image. It runs `xattr -cr` on `/Applications/Jal.app` and on `~/Applications/Jal.app`, then opens Jal. If macOS blocks the script, right-click it and choose **Open**, or paste this in Terminal:
+
+```sh
+xattr -cr /Applications/Jal.app
+```
+
+Use `~/Applications/Jal.app` instead if that is where you dragged Jal.
 
 ## Why Electron
 
@@ -104,14 +112,14 @@ npm run dist:win
 
 Artifacts:
 
-- `desktop/dist/Jal-Setup-0.1.1-x64.exe` — per-user installer
-- `desktop/dist/Jal-0.1.1-portable-x64.exe` — no installer
+- `desktop/dist/Jal-Setup-0.1.2-x64.exe` — per-user installer
+- `desktop/dist/Jal-0.1.2-portable-x64.exe` — no installer
 
 See [Install](#install) for SmartScreen. Jal cannot click a window that is already running as administrator.
 
 ## macOS disk images
 
-Produced on a Mac. The release workflow builds both architectures. Unsigned, so there is no Apple notarization.
+Produced on a Mac. The release workflow builds both architectures. Each `.app` is ad-hoc signed (`codesign --sign -`) with the Electron hardened-runtime entitlements, then checked with `codesign --verify --deep --strict`. There is no Apple Developer ID and no notarization, so `spctl` still rejects the app.
 
 ```sh
 cd desktop
@@ -124,10 +132,10 @@ npm run dist:mac:x64
 
 Artifacts:
 
-- `desktop/dist/Jal-0.1.1-arm64.dmg`
-- `desktop/dist/Jal-0.1.1-x64.dmg`
+- `desktop/dist/Jal-0.1.2-arm64.dmg`
+- `desktop/dist/Jal-0.1.2-x64.dmg`
 
-See [Install](#install) for Gatekeeper. The disk image only asks you to drag Jal onto Applications.
+Each disk image also contains `Fix Jal if blocked.command`. See [Install](#install).
 
 ## Release workflow
 
@@ -135,15 +143,15 @@ This machine cannot cross-compile the Windows or macOS installers. `.github/work
 
 | Runner | Command | File |
 | --- | --- | --- |
-| `windows-latest` | `npm run dist:win` | `Jal-Setup-0.1.1-x64.exe`, `Jal-0.1.1-portable-x64.exe` |
-| `macos-latest` | `npm run dist:mac:arm64` | `Jal-0.1.1-arm64.dmg` |
-| `macos-latest` | `npm run dist:mac:x64` | `Jal-0.1.1-x64.dmg` |
+| `windows-latest` | `npm run dist:win` | `Jal-Setup-0.1.2-x64.exe`, `Jal-0.1.2-portable-x64.exe` |
+| `macos-latest` | `npm run dist:mac:arm64` | `Jal-0.1.2-arm64.dmg` |
+| `macos-latest` | `npm run dist:mac:x64` | `Jal-0.1.2-x64.dmg` |
 
-Tag `v0.1.1` is the current release. Tag builds attach those four files to the GitHub release. `CSC_IDENTITY_AUTO_DISCOVERY` is false, so the Mac build stays unsigned.
+Tag `v0.1.2` is the current release. Tag builds attach those four files to the GitHub release. The Mac jobs log `codesign --verify --deep --strict` and `spctl -a -vv`.
 
 The site reads `web/public/downloads.json`, where `repo` is `pradyumn10-alt/jal`. The download buttons point at:
 
-`https://github.com/pradyumn10-alt/jal/releases/download/v0.1.1/<file>`
+`https://github.com/pradyumn10-alt/jal/releases/download/v0.1.2/<file>`
 
 CI (`.github/workflows/ci.yml`) runs `npm test` in `desktop/` and `node web/build.mjs` on Ubuntu.
 

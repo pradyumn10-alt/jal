@@ -69,23 +69,24 @@
             <a class="btn btn-primary" id="dl-win" href="#install">Download for Windows</a>
             <a class="btn btn-ghost" id="dl-win-portable" href="#install">Portable</a>
           </p>
-          <p class="fine" id="file-win">Jal-Setup-0.1.1-x64.exe</p>
-          <p class="fine" id="file-portable">Jal-0.1.1-portable-x64.exe</p>
+          <p class="fine" id="file-win">Jal-Setup-0.1.2-x64.exe</p>
+          <p class="fine" id="file-portable">Jal-0.1.2-portable-x64.exe</p>
         </article>
         <article class="glass">
           <h3>macOS</h3>
-          <p>Open the disk image and drag Jal to Applications, or to Applications in your home folder. There is no package installer.</p>
+          <p>Drag Jal to Applications, or to Applications in your home folder. There is no package installer.</p>
           <p>
             <a class="btn btn-primary" id="dl-mac-arm" href="#install">Apple silicon</a>
             <a class="btn btn-ghost" id="dl-mac-intel" href="#install">Intel</a>
           </p>
-          <p class="fine" id="file-mac">Jal-0.1.1-arm64.dmg · Jal-0.1.1-x64.dmg</p>
+          <p class="fine" id="file-mac">Jal-0.1.2-arm64.dmg · Jal-0.1.2-x64.dmg</p>
         </article>
       </div>
       <article class="glass warn" id="install" style="margin-top:14px;padding:18px 20px;">
         <h3>Install</h3>
         <p><strong>Windows SmartScreen.</strong> The build is unsigned. Choose <strong>More info</strong>, then <strong>Run anyway</strong>. The installer and the portable app run as you.</p>
-        <p><strong>macOS.</strong> Right-click Jal and choose <strong>Open</strong>. If macOS still blocks it, use System Settings → Privacy &amp; Security → <strong>Open Anyway</strong>. Then allow Accessibility and Screen Recording. Jal also runs from <code>~/Applications</code>.</p>
+        <p><strong>macOS.</strong> Drag Jal to Applications. Right-click Jal and choose <strong>Open</strong>. On macOS 15 and later, if that only offers Done, use System Settings → Privacy &amp; Security → <strong>Open Anyway</strong>. Then allow Accessibility and Screen Recording. Jal also runs from <code>~/Applications</code>.</p>
+        <p>If Finder says Jal is damaged, double-click <strong>Fix Jal if blocked</strong> on the disk image. If macOS blocks the script, right-click it and choose <strong>Open</strong>, or run <code>xattr -cr /Applications/Jal.app</code> in Terminal.</p>
       </article>
     </section>
 
@@ -111,8 +112,8 @@
           <h3>From source</h3>
           <p>Install Node.js 22. Then:</p>
           <p><code>cd desktop && npm ci && npm start</code></p>
-          <p>Windows, on a Windows machine or the release workflow: <code>npm run dist:win</code>. Output: <code>desktop/dist/Jal-Setup-0.1.1-x64.exe</code> and <code>desktop/dist/Jal-0.1.1-portable-x64.exe</code>.</p>
-          <p>macOS disk images, on a Mac: <code>npm run dist:mac:arm64</code> and <code>npm run dist:mac:x64</code>. Output: <code>desktop/dist/Jal-0.1.1-arm64.dmg</code> and <code>desktop/dist/Jal-0.1.1-x64.dmg</code>.</p>
+          <p>Windows, on a Windows machine or the release workflow: <code>npm run dist:win</code>. Output: <code>desktop/dist/Jal-Setup-0.1.2-x64.exe</code> and <code>desktop/dist/Jal-0.1.2-portable-x64.exe</code>.</p>
+          <p>macOS disk images, on a Mac: <code>npm run dist:mac:arm64</code> and <code>npm run dist:mac:x64</code>. Output: <code>desktop/dist/Jal-0.1.2-arm64.dmg</code> and <code>desktop/dist/Jal-0.1.2-x64.dmg</code>.</p>
         </article>
         <article class="glass">
           <h3>Site and desktop together</h3>

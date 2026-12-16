@@ -1,6 +1,6 @@
 {
   "name": "jal",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Jal, a voice and screen desktop agent by Shunya Bots",
   "author": "Shunya Bots",
@@ -40,6 +40,7 @@
       "package.json"
     ],
     "asar": true,
+    "afterPack": "build/adhoc-sign.js",
     "win": {
       "requestedExecutionLevel": "asInvoker",
       "target": [
@@ -66,13 +67,23 @@
     "mac": {
       "target": ["dmg"],
       "icon": "build/icon.png",
-      "identity": null,
+      "identity": "-",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
       "category": "public.app-category.productivity",
       "artifactName": "Jal-${version}-${arch}.${ext}",
       "darkModeSupport": true
     },
     "dmg": {
-      "title": "Jal ${version}"
+      "title": "Jal ${version}",
+      "window": { "width": 560, "height": 480 },
+      "contents": [
+        { "x": 140, "y": 150 },
+        { "x": 410, "y": 150, "type": "link", "path": "/Applications" },
+        { "x": 275, "y": 340, "type": "file", "path": "Fix Jal if blocked.command" }
+      ]
     },
     "linux": {
       "target": ["AppImage"],

@@ -1,10 +1,10 @@
 {
-  "version": "0.1.1",
+  "version": "0.1.2",
   "repo": "pradyumn10-alt/jal",
   "files": {
-    "win64": "Jal-Setup-0.1.1-x64.exe",
-    "winPortable": "Jal-0.1.1-portable-x64.exe",
-    "macArm64": "Jal-0.1.1-arm64.dmg",
-    "macX64": "Jal-0.1.1-x64.dmg"
+    "win64": "Jal-Setup-0.1.2-x64.exe",
+    "winPortable": "Jal-0.1.2-portable-x64.exe",
+    "macArm64": "Jal-0.1.2-arm64.dmg",
+    "macX64": "Jal-0.1.2-x64.dmg"
   }
 }

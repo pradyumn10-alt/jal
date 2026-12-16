@@ -46,11 +46,16 @@ jobs:
             sips -z $((size * 2)) $((size * 2)) "$SRC" --out "$SET/icon_${size}x${size}@2x.png"
           done
           iconutil -c icns "$SET" -o desktop/build/icon.icns
+          chmod +x "desktop/build/Fix Jal if blocked.command"
       - name: Install and package
         working-directory: desktop
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npm ci && ${{ matrix.command }}
+      - name: Verify macOS ad-hoc signature
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash scripts/verify-mac-signature.sh
       - uses: actions/upload-artifact@v4
         with:
           name: jal-${{ matrix.name }}

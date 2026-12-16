@@ -1,6 +1,10 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
 const pkg = require("../package.json");
+const { collectSignPaths, afterPack } = require("../build/adhoc-sign");
 
 test("windows install is per-user and does not request elevation", function () {
   assert.equal(pkg.build.win.requestedExecutionLevel, "asInvoker");
@@ -18,8 +22,57 @@ test("windows install is per-user and does not request elevation", function () {
   assert.match(pkg.scripts["dist:win"], /nsis portable/);
 });
 
-test("macOS ships a disk image and not a package", function () {
+test("macOS ships an ad-hoc signed disk image and not a package", function () {
   assert.deepEqual(pkg.build.mac.target, ["dmg"]);
-  assert.equal(pkg.build.mac.identity, null);
+  assert.equal(pkg.build.mac.identity, "-");
+  assert.equal(pkg.build.mac.hardenedRuntime, true);
+  assert.equal(pkg.build.mac.gatekeeperAssess, false);
+  assert.equal(pkg.build.mac.entitlements, "build/entitlements.mac.plist");
+  assert.equal(pkg.build.mac.entitlementsInherit, "build/entitlements.mac.plist");
+  assert.equal(pkg.build.afterPack, "build/adhoc-sign.js");
   assert.equal(pkg.build.pkg, undefined);
+  const script = pkg.build.dmg.contents.find(function (item) { return item.path === "Fix Jal if blocked.command"; });
+  assert.equal(script.type, "file");
+  const entitlements = fs.readFileSync(path.join(__dirname, "../build/entitlements.mac.plist"), "utf8");
+  assert.match(entitlements, /com\.apple\.security\.cs\.allow-jit/);
+  assert.match(entitlements, /com\.apple\.security\.cs\.allow-unsigned-executable-memory/);
+  assert.match(entitlements, /com\.apple\.security\.cs\.disable-library-validation/);
+  const fix = fs.readFileSync(path.join(__dirname, "../build/Fix Jal if blocked.command"), "utf8");
+  assert.equal(fix.includes("\r"), false);
+  assert.match(fix, /xattr -cr "\$app"/);
+  assert.match(fix, /\/Applications\/Jal\.app/);
+  assert.match(fix, /\$HOME\/Applications\/Jal\.app/);
+  assert.match(fix, /open "\$app"/);
+});
+
+test("ad-hoc sign order is inside out and skips non-code", function () {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "jal-sign-"));
+  const app = path.join(root, "Jal.app");
+  const helperBin = path.join(app, "Contents", "Frameworks", "Jal Helper.app", "Contents", "MacOS", "Jal Helper");
+  const frameworkBin = path.join(app, "Contents", "Frameworks", "Electron Framework.framework", "Versions", "A", "Electron Framework");
+  const mainBin = path.join(app, "Contents", "MacOS", "Jal");
+  fs.mkdirSync(path.dirname(helperBin), { recursive: true });
+  fs.mkdirSync(path.dirname(frameworkBin), { recursive: true });
+  fs.mkdirSync(path.dirname(mainBin), { recursive: true });
+  const magic = Buffer.from([0xcf, 0xfa, 0xed, 0xfe]);
+  fs.writeFileSync(helperBin, magic);
+  fs.writeFileSync(frameworkBin, magic);
+  fs.writeFileSync(mainBin, magic);
+  fs.writeFileSync(path.join(app, "Contents", "Info.plist"), "<plist/>");
+  fs.symlinkSync("A", path.join(app, "Contents", "Frameworks", "Electron Framework.framework", "Versions", "Current"));
+  const signed = collectSignPaths(app);
+  function at(suffix) {
+    const index = signed.findIndex(function (item) { return item.endsWith(suffix); });
+    assert.notEqual(index, -1, suffix);
+    return index;
+  }
+  assert.ok(at("/Jal Helper") < at("/Jal Helper.app"));
+  assert.ok(at("/Electron Framework") < at("/Electron Framework.framework"));
+  assert.ok(at("/MacOS/Jal") < at("/Jal.app"));
+  assert.equal(signed.at(-1), app);
+  assert.equal(signed.some(function (item) { return item.endsWith("Info.plist") || item.endsWith("Current"); }), false);
+});
+
+test("ad-hoc sign hook does nothing off macOS", async function () {
+  await afterPack({ electronPlatformName: "win32", appOutDir: "/tmp/jal-not-packed" });
 });
