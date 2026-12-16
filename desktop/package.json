@@ -14,7 +14,7 @@
     "doctor": "node src/cli.js doctor",
     "demo": "node src/cli.js run --mock --dry-run --task \"point 500 400\"",
     "dist": "node ../scripts/sync-assets.mjs && electron-builder",
-    "dist:win": "node ../scripts/sync-assets.mjs && electron-builder --win nsis portable --x64",
+    "dist:win": "node ../scripts/sync-assets.mjs && electron-builder --win nsis portable zip --x64",
     "dist:mac": "node ../scripts/sync-assets.mjs && electron-builder --mac dmg",
     "dist:mac:arm64": "node ../scripts/sync-assets.mjs && electron-builder --mac dmg --arm64",
     "dist:mac:x64": "node ../scripts/sync-assets.mjs && electron-builder --mac dmg --x64"
@@ -45,7 +45,8 @@
       "requestedExecutionLevel": "asInvoker",
       "target": [
         { "target": "nsis", "arch": ["x64"] },
-        { "target": "portable", "arch": ["x64"] }
+        { "target": "portable", "arch": ["x64"] },
+        { "target": "zip", "arch": ["x64"] }
       ],
       "icon": "build/icon.ico"
     },
@@ -63,6 +64,9 @@
     },
     "portable": {
       "artifactName": "Jal-${version}-portable-x64.${ext}"
+    },
+    "zip": {
+      "artifactName": "Jal-${version}-win-${arch}.${ext}"
     },
     "mac": {
       "target": ["dmg"],

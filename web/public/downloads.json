@@ -4,6 +4,7 @@
   "files": {
     "win64": "Jal-Setup-0.1.2-x64.exe",
     "winPortable": "Jal-0.1.2-portable-x64.exe",
+    "winZip": "Jal-0.1.2-win-x64.zip",
     "macArm64": "Jal-0.1.2-arm64.dmg",
     "macX64": "Jal-0.1.2-x64.dmg"
   }

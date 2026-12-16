@@ -9,7 +9,7 @@ const { collectSignPaths, afterPack } = require("../build/adhoc-sign");
 test("windows install is per-user and does not request elevation", function () {
   assert.equal(pkg.build.win.requestedExecutionLevel, "asInvoker");
   const targets = pkg.build.win.target.map(function (target) { return target.target; });
-  assert.deepEqual(targets, ["nsis", "portable"]);
+  assert.deepEqual(targets, ["nsis", "portable", "zip"]);
   assert.equal(pkg.build.nsis.oneClick, true);
   assert.equal(pkg.build.nsis.perMachine, false);
   assert.equal(pkg.build.nsis.allowElevation, false);
@@ -19,7 +19,8 @@ test("windows install is per-user and does not request elevation", function () {
   assert.equal(pkg.build.nsis.runAfterFinish, true);
   assert.equal(pkg.build.nsis.artifactName, "Jal-Setup-${version}-x64.${ext}");
   assert.equal(pkg.build.portable.artifactName, "Jal-${version}-portable-x64.${ext}");
-  assert.match(pkg.scripts["dist:win"], /nsis portable/);
+  assert.equal(pkg.build.zip.artifactName, "Jal-${version}-win-${arch}.${ext}");
+  assert.match(pkg.scripts["dist:win"], /nsis portable zip/);
 });
 
 test("macOS ships an ad-hoc signed disk image and not a package", function () {

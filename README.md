@@ -8,11 +8,15 @@ The public source and the Windows and macOS installers are at [github.com/pradyu
 
 No administrator account is required.
 
-**Windows.** Run `Jal-Setup-0.1.2-x64.exe`. It installs for the current user in `%LOCALAPPDATA%\Programs\Jal`, adds Desktop and Start menu shortcuts, and opens Jal when it finishes. It does not write HKLM, a firewall rule, a Windows service, or a startup entry. Hotkeys stay in your session. Settings stay in `%APPDATA%\Jal`.
+**Windows.** No administrator account is required.
 
-SmartScreen warns because the build is unsigned. Choose **More info**, then **Run anyway**.
+- `Jal-Setup-0.1.2-x64.exe` installs for the current user in `%LOCALAPPDATA%\Programs\Jal`, adds Desktop and Start menu shortcuts, and opens Jal when it finishes. It does not write HKLM, a firewall rule, a Windows service, or a startup entry. Hotkeys stay in your session. Settings stay in `%APPDATA%\Jal`.
+- `Jal-0.1.2-portable-x64.exe` is the same app with nothing to install. Run that file.
+- `Jal-0.1.2-win-x64.zip` is the portable app folder. Extract it and run `Jal.exe`.
 
-`Jal-0.1.2-portable-x64.exe` is the same app with nothing to install. Run that file.
+If Edge says the file isn’t commonly downloaded, click **...**, then **Keep**, then **Show more**, then **Keep anyway**. SmartScreen then warns because the build is unsigned. Choose **More info**, then **Run anyway**.
+
+On a company-managed PC, IT policy may block an unsigned download. Install Jal on a personal computer.
 
 **macOS.** Open the disk image and drag Jal to Applications, or to `~/Applications`. There is no package installer and no privileged helper. The app is ad-hoc signed on the build machine. There is no Apple Developer ID, so macOS still shows an unidentified-developer warning.
 
@@ -114,8 +118,9 @@ Artifacts:
 
 - `desktop/dist/Jal-Setup-0.1.2-x64.exe` — per-user installer
 - `desktop/dist/Jal-0.1.2-portable-x64.exe` — no installer
+- `desktop/dist/Jal-0.1.2-win-x64.zip` — extract and run `Jal.exe`
 
-See [Install](#install) for SmartScreen. Jal cannot click a window that is already running as administrator.
+See [Install](#install) for Edge and SmartScreen. Jal cannot click a window that is already running as administrator.
 
 ## macOS disk images
 
@@ -143,11 +148,11 @@ This machine cannot cross-compile the Windows or macOS installers. `.github/work
 
 | Runner | Command | File |
 | --- | --- | --- |
-| `windows-latest` | `npm run dist:win` | `Jal-Setup-0.1.2-x64.exe`, `Jal-0.1.2-portable-x64.exe` |
+| `windows-latest` | `npm run dist:win` | `Jal-Setup-0.1.2-x64.exe`, `Jal-0.1.2-portable-x64.exe`, `Jal-0.1.2-win-x64.zip` |
 | `macos-latest` | `npm run dist:mac:arm64` | `Jal-0.1.2-arm64.dmg` |
 | `macos-latest` | `npm run dist:mac:x64` | `Jal-0.1.2-x64.dmg` |
 
-Tag `v0.1.2` is the current release. Tag builds attach those four files to the GitHub release. The Mac jobs log `codesign --verify --deep --strict` and `spctl -a -vv`.
+Tag `v0.1.2` is the current release. Tag builds attach those five files to the GitHub release. The Mac jobs log `codesign --verify --deep --strict` and `spctl -a -vv`.
 
 The site reads `web/public/downloads.json`, where `repo` is `pradyumn10-alt/jal`. The download buttons point at:
 

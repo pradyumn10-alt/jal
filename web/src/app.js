@@ -43,16 +43,20 @@ function releaseUrl(data, file) {
 fetch("downloads.json").then(function (response) { return response.json(); }).then(function (data) {
   const win = document.getElementById("dl-win");
   const portable = document.getElementById("dl-win-portable");
+  const zip = document.getElementById("dl-win-zip");
   const arm = document.getElementById("dl-mac-arm");
   const intel = document.getElementById("dl-mac-intel");
   win.href = releaseUrl(data, data.files.win64);
   if (portable && data.files.winPortable) portable.href = releaseUrl(data, data.files.winPortable);
+  if (zip && data.files.winZip) zip.href = releaseUrl(data, data.files.winZip);
   arm.href = releaseUrl(data, data.files.macArm64);
   intel.href = releaseUrl(data, data.files.macX64);
   win.textContent = data.repo ? "Download for Windows" : "Windows installer";
   document.getElementById("file-win").textContent = data.files.win64;
   const portableName = document.getElementById("file-portable");
   if (portableName && data.files.winPortable) portableName.textContent = data.files.winPortable;
+  const zipName = document.getElementById("file-zip");
+  if (zipName && data.files.winZip) zipName.textContent = data.files.winZip;
   document.getElementById("file-mac").textContent = data.files.macArm64 + " · " + data.files.macX64;
   const platform = navigator.userAgent;
   const hero = document.getElementById("hero-download");
@@ -67,7 +71,7 @@ fetch("downloads.json").then(function (response) { return response.json(); }).th
     nav.href = "#download";
   }
   if (!data.repo) {
-    document.getElementById("download-note").textContent = "Set repo in web/public/downloads.json after the GitHub repository exists. Until then these buttons jump to the build commands. The release workflow uploads " + data.files.win64 + ", " + data.files.macArm64 + ", and " + data.files.macX64 + ".";
+    document.getElementById("download-note").textContent = "Set repo in web/public/downloads.json after the GitHub repository exists. Until then these buttons jump to the build commands. The release workflow uploads " + data.files.win64 + ", " + (data.files.winPortable || "") + ", " + (data.files.winZip || "") + ", " + data.files.macArm64 + ", and " + data.files.macX64 + ".";
   }
 }).catch(function () {});
 

@@ -64,13 +64,15 @@
       <div class="downloads">
         <article class="glass">
           <h3>Windows 11 x64</h3>
-          <p>The installer puts Jal in <code>%LOCALAPPDATA%\Programs\Jal</code> and adds Desktop and Start menu shortcuts. It does not ask for administrator approval.</p>
+          <p>The installer puts Jal in <code>%LOCALAPPDATA%\Programs\Jal</code> and adds Desktop and Start menu shortcuts. The portable exe runs immediately. The zip is the same app folder: extract it and run <code>Jal.exe</code>. None of them ask for administrator approval.</p>
           <p>
             <a class="btn btn-primary" id="dl-win" href="#install">Download for Windows</a>
             <a class="btn btn-ghost" id="dl-win-portable" href="#install">Portable</a>
+            <a class="btn btn-ghost" id="dl-win-zip" href="#install">Zip</a>
           </p>
           <p class="fine" id="file-win">Jal-Setup-0.1.2-x64.exe</p>
           <p class="fine" id="file-portable">Jal-0.1.2-portable-x64.exe</p>
+          <p class="fine" id="file-zip">Jal-0.1.2-win-x64.zip</p>
         </article>
         <article class="glass">
           <h3>macOS</h3>
@@ -84,7 +86,7 @@
       </div>
       <article class="glass warn" id="install" style="margin-top:14px;padding:18px 20px;">
         <h3>Install</h3>
-        <p><strong>Windows SmartScreen.</strong> The build is unsigned. Choose <strong>More info</strong>, then <strong>Run anyway</strong>. The installer and the portable app run as you.</p>
+        <p><strong>Windows.</strong> No administrator account is required. If Edge says the file isn’t commonly downloaded, click <strong>...</strong>, then <strong>Keep</strong>, then <strong>Show more</strong>, then <strong>Keep anyway</strong>. SmartScreen then warns because the build is unsigned: choose <strong>More info</strong>, then <strong>Run anyway</strong>. On a company-managed PC, IT policy may block an unsigned download. Install Jal on a personal computer.</p>
         <p><strong>macOS.</strong> Drag Jal to Applications. Right-click Jal and choose <strong>Open</strong>. On macOS 15 and later, if that only offers Done, use System Settings → Privacy &amp; Security → <strong>Open Anyway</strong>. Then allow Accessibility and Screen Recording. Jal also runs from <code>~/Applications</code>.</p>
         <p>If Finder says Jal is damaged, double-click <strong>Fix Jal if blocked</strong> on the disk image. If macOS blocks the script, right-click it and choose <strong>Open</strong>, or run <code>xattr -cr /Applications/Jal.app</code> in Terminal.</p>
       </article>
@@ -112,7 +114,7 @@
           <h3>From source</h3>
           <p>Install Node.js 22. Then:</p>
           <p><code>cd desktop && npm ci && npm start</code></p>
-          <p>Windows, on a Windows machine or the release workflow: <code>npm run dist:win</code>. Output: <code>desktop/dist/Jal-Setup-0.1.2-x64.exe</code> and <code>desktop/dist/Jal-0.1.2-portable-x64.exe</code>.</p>
+          <p>Windows, on a Windows machine or the release workflow: <code>npm run dist:win</code>. Output: <code>desktop/dist/Jal-Setup-0.1.2-x64.exe</code>, <code>desktop/dist/Jal-0.1.2-portable-x64.exe</code>, and <code>desktop/dist/Jal-0.1.2-win-x64.zip</code>.</p>
           <p>macOS disk images, on a Mac: <code>npm run dist:mac:arm64</code> and <code>npm run dist:mac:x64</code>. Output: <code>desktop/dist/Jal-0.1.2-arm64.dmg</code> and <code>desktop/dist/Jal-0.1.2-x64.dmg</code>.</p>
         </article>
         <article class="glass">
