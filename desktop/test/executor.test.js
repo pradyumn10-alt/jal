@@ -10,6 +10,8 @@ test("windows click script receives scaled coordinates and does not run", () => 
   );
   assert.equal(invocation.command, "powershell.exe");
   assert.match(WINDOWS_SCRIPT, /SetCursorPos/);
+  assert.match(WINDOWS_SCRIPT, /Size = 40/);
+  assert.match(WINDOWS_SCRIPT, /wScan/);
   assert.match(invocation.args.join("\n"), /SetCursorPos/);
   assert.deepEqual(JSON.parse(invocation.input), { op: "click", x: 200, y: 80 });
 });
@@ -28,6 +30,12 @@ test("open rejects shell metacharacters and allows a normal app", () => {
   const app = buildInvocation({ op: "open", name: "Notepad" }, "win32", 1);
   assert.match(app.args.at(-1), /Start-Process 'Notepad'/);
   assert.throws(() => buildInvocation({ op: "open", name: "calc & del" }, "win32", 1));
+  const settings = buildInvocation({ op: "open", name: "settings" }, "win32", 1);
+  assert.match(settings.args.at(-1), /Start-Process 'ms-settings:'/);
+  const calc = buildInvocation({ op: "open", name: "calculator" }, "win32", 1);
+  assert.match(calc.args.at(-1), /Start-Process 'calc'/);
+  const mac = buildInvocation({ op: "open", name: "calculator" }, "darwin", 1);
+  assert.deepEqual(mac.args, ["-a", "Calculator"]);
 });
 
 test("typing is passed as data, not interpolated into the command line", () => {

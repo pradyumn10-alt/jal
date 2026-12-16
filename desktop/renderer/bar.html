@@ -13,10 +13,10 @@
         <img src="vendor/brand/drop.svg" width="28" height="28" alt="">
         <span class="name">jal</span>
       </div>
-      <p id="status" class="status">Dry run is on</p>
+      <p id="status" class="status">Dry run is on. Jal will not click.</p>
       <button id="stop" type="button" title="Emergency stop">Stop</button>
     </header>
-    <p id="heard" class="line">Hold Talk to speak. Ctrl+` starts; press it again to send.</p>
+    <p id="heard" class="line">Hold Talk to speak. Ctrl+` starts; press it again to send. Dry run plans only until you turn it off.</p>
     <p id="plan" class="line plan">The water pointer shows a target before Jal clicks.</p>
     <form id="form">
       <input id="goal" type="text" autocomplete="off" placeholder="point 500 400" aria-label="Ask Jal">
@@ -40,7 +40,7 @@
           <option value="mock">Demo, no key</option>
         </select>
       </label>
-      <label class="check"><input id="dry" type="checkbox" checked> Dry run</label>
+      <label class="check"><input id="dry" type="checkbox" checked> Dry run (plan only, no click)</label>
       <label class="check"><input id="guide" type="checkbox"> Guide only</label>
       <label class="check"><input id="review" type="checkbox"> Confirm every action</label>
       <p id="pair" class="pair"></p>

@@ -37,7 +37,12 @@ async function runTurn(options) {
       throw error;
     }
     if (signal && signal.aborted) return { status: "stopped", executed: [], plan: null };
-    const raw = await opts.model.plan({ goal: goal, screen: screen });
+    const raw = await opts.model.plan({
+      goal: goal,
+      screen: screen,
+      history: opts.history || [],
+      unchanged: Boolean(opts.unchanged),
+    });
     parsed = typeof raw === "string" ? parsePlan(raw) : raw;
     if (!parsed || !Array.isArray(parsed.actions)) {
       const error = new Error("model returned no plan");

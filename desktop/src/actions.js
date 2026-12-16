@@ -138,7 +138,7 @@ function parseLocalCommand(input) {
     return plan(match[1], [{ op: "say", text: match[1] }, { op: "done" }]);
   }
   if ((match = text.match(/^open\s+(.+)$/i))) {
-    return plan("Opening " + match[1], [{ op: "open", name: match[1].trim() }]);
+    return plan("Opening " + match[1].trim(), [{ op: "open", name: match[1].trim() }]);
   }
   if (/^stop$/i.test(text)) return plan("Stopping", [{ op: "done" }]);
   return null;

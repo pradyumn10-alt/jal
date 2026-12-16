@@ -10,7 +10,7 @@ const dry = document.getElementById("dry");
 const guide = document.getElementById("guide");
 const review = document.getElementById("review");
 const pair = document.getElementById("pair");
-const HINT = "Hold Talk to speak. Ctrl+` starts; press it again to send.";
+const HINT = "Hold Talk to speak. Ctrl+` starts; press it again to send. Dry run plans only until you turn it off.";
 let phase = "idle";
 let session = 0;
 let holding = false;
@@ -27,9 +27,9 @@ function render(state) {
   guide.checked = state.mode === "guide";
   review.checked = Boolean(state.confirmAll);
   pair.textContent = "Pairing code " + state.pairingCode + "  ·  ws://127.0.0.1:" + state.port;
-  if (state.dryRun) statusEl.textContent = "Dry run is on";
+  if (state.dryRun) statusEl.textContent = "Dry run is on. Jal will not click.";
   else if (state.mode === "guide") statusEl.textContent = "Guide only";
-  else statusEl.textContent = "Live";
+  else statusEl.textContent = "Live. Jal will click and type.";
 }
 
 function showStatus(outcome) {
@@ -37,6 +37,7 @@ function showStatus(outcome) {
   const labels = {
     dry_run: "Dry run",
     guide: "Guide",
+    acting: "Working",
     done: "Done",
     needs_confirmation: "Needs confirmation",
     stopped: "Stopped",
@@ -47,6 +48,7 @@ function showStatus(outcome) {
   const plan = outcome.plan || {};
   if (plan.say) planEl.textContent = plan.say;
   if (plan.lines && plan.lines.length) planEl.textContent = plan.lines.join("  ·  ");
+  if (plan.note) planEl.textContent = (planEl.textContent ? planEl.textContent + " " : "") + plan.note;
   const risky = plan.risk && plan.risk.risky && outcome.status === "needs_confirmation";
   confirmBox.hidden = !risky;
   if (risky) confirmText.textContent = plan.risk.summary || "Allow this action?";
@@ -85,16 +87,10 @@ dry.addEventListener("change", save);
 guide.addEventListener("change", save);
 review.addEventListener("change", save);
 
-function speak(text) {
-  if (!text || !window.speechSynthesis) return;
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.rate = 1;
-  window.speechSynthesis.speak(utterance);
-}
-
 window.jal.on("status", showStatus);
-window.jal.on("say", speak);
+window.jal.on("say", function (text) {
+  if (text) planEl.textContent = text;
+});
 window.jal.on("state", render);
 
 function visibleError(err) {

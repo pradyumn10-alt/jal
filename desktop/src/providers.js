@@ -53,7 +53,7 @@ function imagePart(jpegBase64) {
 function buildRequest(cfg, input) {
   const provider = cfg.provider;
   const goal = input.goal || "";
-  const prompt = plannerPrompt(goal);
+  const prompt = plannerPrompt(goal, input);
   const jpeg = imagePart(input.jpegBase64);
   if (provider === "mock") {
     return { provider: "mock", mock: true };

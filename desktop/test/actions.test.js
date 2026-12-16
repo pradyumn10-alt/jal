@@ -24,6 +24,8 @@ test("local commands skip the model grammar", () => {
   const scroll = parseLocalCommand("Jal, scroll down.");
   assert.equal(scroll.actions[0].dy, -3);
   assert.equal(parseLocalCommand("please scroll the page"), null);
+  assert.equal(parseLocalCommand("open calculator").actions[0].name, "calculator");
+  assert.equal(parseLocalCommand("open https://example.com").actions[0].name, "https://example.com");
 });
 
 test("key chords keep modifiers", () => {

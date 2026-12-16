@@ -5,15 +5,17 @@
  */
 
 const { app, BrowserWindow, globalShortcut, ipcMain, screen, desktopCapturer, systemPreferences, shell, session } = require("electron");
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { loadConfig, publicConfig, configDir } = require("./config");
-const { runTurn } = require("./planner");
+const { runSession } = require("./session");
 const { planWithProvider } = require("./providers");
 const { PlatformExecutor } = require("./executor");
 const { startBridge, listen, pairingCode } = require("./bridge");
 const { transcribe } = require("./speech");
 const { registerAppShortcuts, ACCELERATORS } = require("./shortcuts");
+const { speak, resetSpeech } = require("./voice");
 
 let cfg = loadConfig();
 let code = pairingCode();
@@ -25,6 +27,9 @@ let bridge = null;
 let controller = null;
 let pendingConfirm = null;
 let busy = false;
+let taskGeneration = 0;
+let parked = null;
+let displayScale = 1;
 
 function renderer(file) {
   return path.join(__dirname, "../renderer", file);
@@ -55,14 +60,49 @@ function broadcastState() {
   send(bar, "state", Object.assign(publicConfig(cfg), { pairingCode: code }));
 }
 
+function delay(ms) {
+  return new Promise(function (resolve) { setTimeout(resolve, ms); });
+}
+
+function parkChrome() {
+  if (parked) return;
+  const barVisible = Boolean(bar && !bar.isDestroyed() && bar.isVisible());
+  if (barVisible) bar.hide();
+  if (overlay && !overlay.isDestroyed() && overlay.isVisible()) overlay.hide();
+  parked = function () {
+    parked = null;
+    if (overlay && !overlay.isDestroyed()) overlay.showInactive();
+    if (barVisible && bar && !bar.isDestroyed()) bar.showInactive();
+  };
+}
+
+function restoreChrome() {
+  if (parked) parked();
+}
+
+function say(text) {
+  if (!text) return;
+  send(bar, "say", text);
+  if (cfg.tts === "off") return;
+  speak(text);
+}
+
 async function captureScreen() {
   const display = screen.getPrimaryDisplay();
+  const ratio = display.size.height / Math.max(1, display.size.width);
+  let thumbW = 1280;
+  let thumbH = Math.max(1, Math.round(thumbW * ratio));
+  if (thumbH > 1280) {
+    thumbH = 1280;
+    thumbW = Math.max(1, Math.round(thumbH / ratio));
+  }
   const sources = await desktopCapturer.getSources({
     types: ["screen"],
-    thumbnailSize: { width: 1280, height: 720 },
+    thumbnailSize: { width: thumbW, height: thumbH },
   });
-  const source = sources[0];
+  const source = sources.find(function (item) { return String(item.display_id) === String(display.id); }) || sources[0];
   const jpeg = source ? source.thumbnail.toJPEG(70) : Buffer.alloc(0);
+  displayScale = display.scaleFactor || 1;
   return {
     width: display.size.width,
     height: display.size.height,
@@ -70,7 +110,14 @@ async function captureScreen() {
     originX: display.bounds.x,
     originY: display.bounds.y,
     jpegBase64: jpeg.length ? jpeg.toString("base64") : "",
+    fingerprint: jpeg.length ? crypto.createHash("sha256").update(jpeg).digest("hex") : "",
   };
+}
+
+async function captureForTask() {
+  parkChrome();
+  await delay(80);
+  return captureScreen();
 }
 
 function createOverlay() {
@@ -216,60 +263,85 @@ function waitForConfirm(outcome) {
 
 async function handleGoal(goal, extra) {
   const opts = extra || {};
-  if (busy) stopAll();
+  const mine = ++taskGeneration;
+  if (controller) controller.abort();
+  if (pendingConfirm) {
+    pendingConfirm(false);
+    pendingConfirm = null;
+  }
   busy = true;
   controller = new AbortController();
   const signal = controller.signal;
+  resetSpeech();
+  const dryRun = typeof opts.dryRun === "boolean" ? opts.dryRun : cfg.dryRun;
+  const mode = opts.mode === "guide" || opts.mode === "act" ? opts.mode : cfg.mode;
   try {
-    const shot = opts.screen || await captureScreen();
-    const dryRun = typeof opts.dryRun === "boolean" ? opts.dryRun : cfg.dryRun;
-    const mode = opts.mode === "guide" || opts.mode === "act" ? opts.mode : cfg.mode;
-    const turn = {
+    const outcome = await runSession({
       goal: goal,
-      screen: shot,
       dryRun: dryRun,
       mode: mode,
       confirmAll: cfg.confirmAll,
       signal: signal,
-      executor: new PlatformExecutor({ platform: process.platform, scaleFactor: shot.scaleFactor || 1 }),
+      screen: opts.screen,
+      capture: opts.screen ? null : captureForTask,
+      executor: new PlatformExecutor({
+        platform: process.platform,
+        scaleFactor: function () { return displayScale; },
+      }),
       model: {
         plan: function (input) {
-          return planWithProvider(cfg, { goal: input.goal, jpegBase64: shot.jpegBase64 });
+          const shot = input.screen || {};
+          return planWithProvider(cfg, {
+            goal: input.goal,
+            jpegBase64: shot.jpegBase64 || "",
+            history: input.history || [],
+            unchanged: Boolean(input.unchanged),
+          });
         },
       },
       onAction: async function (action) {
-        if (action.op === "say") send(bar, "say", action.text);
-        if (overlay && action.px != null) {
+        if (action.op === "say") say(action.text);
+        if (overlay && !overlay.isDestroyed() && action.px != null) {
+          overlay.showInactive();
           send(overlay, "pointer", {
             type: "fly",
-            x: action.px - (shot.originX || 0),
-            y: action.py - (shot.originY || 0),
+            x: action.px,
+            y: action.py,
             click: action.op === "click" || action.op === "double_click" || action.op === "right_click",
             label: action.label || "",
           });
-          await new Promise(function (resolve) { setTimeout(resolve, 180); });
+          await delay(180);
+          if (!overlay.isDestroyed()) overlay.hide();
         }
       },
-    };
-    let outcome = await runTurn(turn);
-    if (outcome.status === "needs_confirmation") {
-      const allowed = await waitForConfirm(outcome);
-      pendingConfirm = null;
-      if (!allowed || signal.aborted) return { status: "cancelled", plan: outcome.plan, executed: [] };
-      outcome = await runTurn(Object.assign({}, turn, {
-        confirm: true,
-        prepared: { say: outcome.plan.say, actions: outcome.plan.actions },
-      }));
-    }
+      confirmRisk: async function (pending) {
+        restoreChrome();
+        const allowed = await waitForConfirm(pending);
+        pendingConfirm = null;
+        if (allowed && !signal.aborted) {
+          parkChrome();
+          await delay(80);
+        }
+        return allowed;
+      },
+      onProgress: function (update) {
+        if (mine === taskGeneration) send(bar, "status", update);
+      },
+    });
+    if (mine !== taskGeneration) return outcome;
     send(bar, "status", outcome);
-    if (outcome.plan && outcome.plan.say) send(bar, "say", outcome.plan.say);
+    if (outcome.plan && outcome.plan.say) say(outcome.plan.say);
     return outcome;
   } catch (err) {
     const failure = { status: "error", plan: { say: err.message, lines: [], risk: { risky: false, reasons: [] } } };
-    send(bar, "status", failure);
+    if (mine === taskGeneration) send(bar, "status", failure);
     return failure;
   } finally {
-    busy = false;
+    restoreChrome();
+    if (mine === taskGeneration) {
+      busy = false;
+      send(overlay, "pointer", { type: "hide" });
+    }
   }
 }
 

@@ -18,28 +18,25 @@ $payload = [Console]::In.ReadToEnd() | ConvertFrom-Json
 Add-Type @"
 using System;
 using System.Runtime.InteropServices;
+using System.Threading;
 public static class JalInput {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, int extra);
   [DllImport("user32.dll", SetLastError=true)] public static extern uint SendInput(uint n, INPUT[] inputs, int size);
-  [StructLayout(LayoutKind.Sequential)]
+  // 40 bytes is the 64-bit INPUT size Windows expects. A shorter struct drops keystrokes.
+  [StructLayout(LayoutKind.Explicit, Size = 40)]
   public struct INPUT {
-    public uint type;
-    public KEYBDINPUT ki;
-    public ulong pad1;
-    public ulong pad2;
-  }
-  [StructLayout(LayoutKind.Sequential)]
-  public struct KEYBDINPUT {
-    public ushort wVk;
-    public ushort wScan;
-    public uint dwFlags;
-    public uint time;
-    public IntPtr dwExtraInfo;
+    [FieldOffset(0)] public uint type;
+    [FieldOffset(8)] public ushort wVk;
+    [FieldOffset(10)] public ushort wScan;
+    [FieldOffset(12)] public uint dwFlags;
+    [FieldOffset(16)] public uint time;
+    [FieldOffset(24)] public IntPtr extra;
   }
   public static void Move(int x, int y) { SetCursorPos(x, y); }
   public static void Click(int x, int y, uint down, uint up) {
     SetCursorPos(x, y);
+    Thread.Sleep(30);
     mouse_event(down, 0, 0, 0, 0);
     mouse_event(up, 0, 0, 0, 0);
   }
@@ -47,18 +44,18 @@ public static class JalInput {
   public static void Key(ushort vk, bool down) {
     INPUT input = new INPUT();
     input.type = 1;
-    input.ki.wVk = vk;
-    input.ki.dwFlags = down ? 0u : 2u;
+    input.wVk = vk;
+    input.dwFlags = down ? 0u : 2u;
     INPUT[] list = new INPUT[] { input };
     SendInput(1, list, Marshal.SizeOf(typeof(INPUT)));
   }
   public static void TypeChar(char c) {
     INPUT down = new INPUT();
     down.type = 1;
-    down.ki.wScan = c;
-    down.ki.dwFlags = 4;
+    down.wScan = c;
+    down.dwFlags = 4;
     INPUT up = down;
-    up.ki.dwFlags = 6;
+    up.dwFlags = 6;
     INPUT[] list = new INPUT[] { down, up };
     SendInput(2, list, Marshal.SizeOf(typeof(INPUT)));
   }
@@ -185,16 +182,43 @@ function payloadFor(action, platform, scaleFactor) {
   return body;
 }
 
+function resolveOpenName(name, platform) {
+  const key = String(name || "").trim().toLowerCase();
+  const windows = {
+    calculator: "calc",
+    notes: "notepad",
+    files: "explorer",
+    edge: "msedge",
+    settings: "ms-settings:",
+  };
+  const mac = {
+    calculator: "Calculator",
+    notepad: "TextEdit",
+    notes: "Notes",
+    files: "Finder",
+    explorer: "Finder",
+    chrome: "Google Chrome",
+    edge: "Microsoft Edge",
+    settings: "System Settings",
+  };
+  if (platform === "win32" && windows[key]) return windows[key];
+  if (platform === "darwin" && mac[key]) return mac[key];
+  return String(name || "");
+}
+
 function buildInvocation(action, platform, scaleFactor) {
   const os = platform || process.platform;
   if (action.op === "open") {
-    const name = action.name || "";
+    const name = resolveOpenName(action.name || "", os);
     if (isSafeUrl(name)) {
       if (os === "win32") {
         return { command: "powershell.exe", args: ["-NoProfile", "-Command", "Start-Process '" + name.replace(/'/g, "''") + "'"], input: "" };
       }
       if (os === "darwin") return { command: "open", args: [name], input: "" };
       return { command: "xdg-open", args: [name], input: "" };
+    }
+    if (os === "win32" && name === "ms-settings:") {
+      return { command: "powershell.exe", args: ["-NoProfile", "-Command", "Start-Process 'ms-settings:'"], input: "" };
     }
     if (!isSafeName(name)) {
       const error = new Error("refusing to open that name");
@@ -333,7 +357,8 @@ class PlatformExecutor {
       await new Promise(function (resolve) { setTimeout(resolve, action.ms || 0); });
       return;
     }
-    const invocation = buildInvocation(action, this.platform, this.scaleFactor);
+    const scale = typeof this.scaleFactor === "function" ? this.scaleFactor() : this.scaleFactor;
+    const invocation = buildInvocation(action, this.platform, scale);
     await runProcess(invocation, this.spawn, signal);
   }
 }

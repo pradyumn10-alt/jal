@@ -11,6 +11,19 @@ Jal is a new Windows and macOS app. It does not vendor the six repositories. Eve
 | [Opendive](https://github.com/BOT-HARI-01/opendive) | MIT | Linux first, Windows and macOS experimental | Coordinates from 0 to 1000 across the frame. A visible agent cursor with a click pulse (Jal's cursor is the water drop from the design system, not the lime beacon). An emergency chord. A local Whisper URL on loopback. An approval gate before consequential actions. Packaging with electron-builder for an NSIS installer and a dmg. | XDG portals, Gemini Live / OpenAI Realtime streaming, the dynamic-island chrome, and the line-oriented `act` tool. Jal's planner returns JSON so the parser can be unit-tested without a desktop session. |
 | [OpenSkydive](https://github.com/nafisfaysal/OpenSkydive) | MIT | macOS | Review as an optional stricter mode: confirm every real action, not only the risky ones (`confirmAll` in settings). Guide versus act. A practice path that needs no API key (Jal's Demo provider and local commands). The rule that cloud sharing stays off until the person opts in, which is why dry run starts enabled. | Apple Vision OCR, the Practice note, Dexter, Apple Intelligence, and the SwiftUI canopy. Label matching is a strong Mac-only shortcut. Jal does not pretend to have it. |
 
+## Now in this one app
+
+Jal still does not vendor those repositories. The behaviors below are rewritten here so one Windows app and one Mac app can do the work, instead of leaving it in six projects.
+
+- Look, do one action, look again, for up to eight steps. A list of later clicks from the same screenshot is not executed.
+- Hide Jal before the screenshot and before the click, then show the bar again without taking the keyboard.
+- Speak the reply with the operating system voice.
+- Spoken opens for Notepad, Calculator, Explorer, Chrome, Edge, and Settings run with no model call.
+- If the screen does not change, the same click is not repeated.
+- A saved Gemini model that Google retires is replaced from the error text or the live model list. `geminiModel: auto` asks for the current Flash model, including names this build has never seen.
+
+Gemini Live and OpenAI Realtime streaming, Codex sign-in, and bundled OCR model files are still not in Jal. The observe-and-act loop covers the desktop task without a second app.
+
 ## Why this base
 
 Opensky and Opendive are the projects that already treat Windows and macOS as downloadable Electron apps. localdive is the strongest written safety and offline model. Freefall is the clearest dry-run and local-command design. Jal's shell follows the Electron installer path. Jal's planner follows the localdive and Freefall safety rules, with Opendive's 0–1000 coordinates. The pointer, site, and copy are Jal's, from the Option B design system in `docs/design/`.

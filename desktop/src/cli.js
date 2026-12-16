@@ -6,7 +6,7 @@
  */
 
 const { loadConfig, publicConfig } = require("./config");
-const { runTurn } = require("./planner");
+const { runSession } = require("./session");
 const { planWithProvider } = require("./providers");
 const { RecordingExecutor } = require("./executor");
 
@@ -35,13 +35,20 @@ async function main() {
 
   if (command === "run") {
     const goal = arg("--task", "");
-    const model = {
-      plan: function (input) { return planWithProvider(cfg, input); },
-    };
-    const result = await runTurn({
+    const result = await runSession({
       goal: goal,
       screen: { width: 1920, height: 1080 },
-      model: model,
+      model: {
+        plan: function (input) {
+          const shot = input.screen || {};
+          return planWithProvider(cfg, {
+            goal: input.goal,
+            jpegBase64: shot.jpegBase64 || "",
+            history: input.history || [],
+            unchanged: Boolean(input.unchanged),
+          });
+        },
+      },
       dryRun: cfg.dryRun || cfg.provider === "mock",
       mode: cfg.mode,
       confirmAll: cfg.confirmAll,

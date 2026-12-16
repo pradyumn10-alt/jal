@@ -73,6 +73,8 @@ scroll down
 
 Coordinates are 0–1000 across the primary display. `point` only moves the water pointer. `click` moves it and, when dry run is off, clicks.
 
+When dry run is off, Jal hides its own window, looks at the screen, does one click, keystroke, or typed string, then looks again. It keeps going until the task is done, the screen stops changing, or you press the stop shortcut. It does not fire a whole list of clicks from a single picture. Dry run still only shows the plan and speaks it. Jal does not change that setting for you. Turn **Dry run** off in the bar when you want real clicks. Send, delete, pay, and passwords still wait for Allow. Ctrl+Shift+Esc stops the current task. Replies are spoken with the system voice.
+
 `npm run doctor` prints the provider and whether a key is present. It does not print the key.
 
 ## Keys

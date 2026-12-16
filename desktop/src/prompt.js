@@ -4,21 +4,35 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-function plannerPrompt(goal) {
-  return [
-    "You are Jal, a desktop assistant looking at one screenshot.",
+function plannerPrompt(goal, context) {
+  const extra = context || {};
+  const lines = [
+    "You are Jal, a desktop assistant looking at the current screenshot.",
+    "Jal's own window is hidden, so do not look for it and do not click it.",
     "The person asked:",
     goal,
+  ];
+  const history = extra.history || [];
+  if (history.length) {
+    lines.push("", "Already done:");
+    history.slice(-8).forEach(function (line) { lines.push("- " + line); });
+  }
+  if (extra.unchanged) {
+    lines.push("", "The previous action did not change the screen. Choose a different control, or finish.");
+  }
+  lines.push(
     "",
     "Reply with one JSON object and nothing else:",
-    '{"say":"short spoken line","actions":[{"op":"point","x":500,"y":400,"label":"Save"}]}',
+    '{"say":"short spoken line","actions":[{"op":"click","x":500,"y":400,"label":"Save"}]}',
+    "Return only the next action. Jal will look at the screen again after it.",
     "x and y are integers from 0 to 1000. (0,0) is the top-left of the image and (1000,1000) is the bottom-right.",
     "Allowed op values: point, move, click, double_click, right_click, drag, scroll, type, key, wait, open, say, done.",
     "drag uses x,y,x2,y2. scroll uses dy (negative means down). type uses text. key uses key such as enter or ctrl+a. open uses name or an https URL. wait uses ms, at most 2000.",
-    "Use at most 6 actions. Point at a control before clicking it so the pointer can be seen.",
+    "Point at a control in the same step as clicking it so the pointer can be seen.",
     "Do not invent passwords or payment details. If the task would send, delete, pay, or type a password, still include the action. A local check asks the person before it runs.",
-    "If you only need to answer, use say and done.",
-  ].join("\n");
+    "When the task is finished, or you only need to answer, use say and done."
+  );
+  return lines.join("\n");
 }
 
 module.exports = { plannerPrompt: plannerPrompt };
