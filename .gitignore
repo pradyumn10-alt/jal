@@ -1,0 +1,9 @@
+node_modules/
+desktop/dist/
+desktop/renderer/vendor/
+web/dist/
+jal.config.json
+.env
+*.log
+.DS_Store
+/tmp-frames/

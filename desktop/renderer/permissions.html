@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Jal permissions</title>
+  <link rel="stylesheet" href="vendor/brand/theme.css">
+  <style>
+    body { margin: 0; min-height: 100vh; }
+    main { max-width: 480px; margin: 24px auto; padding: 22px; }
+    h1 { display: flex; gap: 10px; align-items: center; font-size: 28px; margin: 0 0 8px; }
+    h1 span { font-weight: 800; letter-spacing: -0.04em; }
+    p { color: var(--muted); line-height: 1.5; }
+    button, .row { width: 100%; }
+    .row { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 12px 0; padding: 12px; border-radius: 16px; border: 1px solid rgba(0, 246, 255, 0.28); }
+    button { border: 0; border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 800; color: #050914; background: #00f6ff; }
+    .note { font-size: 14px; }
+  </style>
+</head>
+<body class="midnight-grid">
+  <main class="glass">
+    <h1><img src="vendor/brand/drop.svg" width="32" height="32" alt=""><span>jal</span></h1>
+    <p>Jal needs three macOS permissions before it can see, hear, and click. The build is unsigned, so if Gatekeeper blocked the first open, use System Settings → Privacy &amp; Security → Open Anyway, or right-click Jal and choose Open.</p>
+    <div class="row"><div><strong>Screen Recording</strong><div class="note" id="screen">Needed to see the screen.</div></div><button type="button" id="open-screen">Open settings</button></div>
+    <div class="row"><div><strong>Accessibility</strong><div class="note" id="access">Needed to click and type.</div></div><button type="button" id="open-access">Allow</button></div>
+    <div class="row"><div><strong>Microphone</strong><div class="note" id="mic">Needed for voice. Typing still works without it.</div></div><button type="button" id="open-mic">Allow</button></div>
+    <p class="note">Windows does not use these prompts. If SmartScreen appears, choose More info → Run anyway. Jal cannot control an elevated window unless Jal itself is elevated.</p>
+  </main>
+  <script src="permissions.js"></script>
+</body>
+</html>

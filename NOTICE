@@ -1,0 +1,17 @@
+Jal
+Copyright 2026 Shunya Bots
+
+This product includes original code written for Jal and ideas described in
+docs/comparison.md. Source from the six projects was not copied in.
+
+Third-party pieces:
+
+- Nunito, by Vernon Adams, Cyreal, and The Nunito Project Authors.
+  Licensed under the SIL Open Font License 1.1. The font file is
+  web/src/fonts/Nunito.ttf.
+- Electron and electron-builder, used to package the desktop app, under
+  their own licences (MIT).
+- ws, MIT, used for the loopback pairing socket.
+
+The design reference in docs/design/jal-design-system-option-b.png is the
+Option B board supplied for this project.

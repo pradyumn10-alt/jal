@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Jal explainer frame</title>
+  <style>
+    @font-face {
+      font-family: "Nunito";
+      src: url("../web/src/fonts/Nunito.ttf") format("truetype");
+      font-weight: 400 800;
+    }
+    html, body { margin: 0; background: #050914; overflow: hidden; }
+    canvas { display: block; width: 1920px; height: 1080px; }
+  </style>
+</head>
+<body>
+  <canvas id="stage" width="1920" height="1080"></canvas>
+  <script src="../assets/pointer/jal-pointer.js"></script>
+  <script src="../assets/explainer/story.js"></script>
+  <script>
+    window.renderAt = function (time) {
+      const canvas = document.getElementById("stage");
+      JalStory.render(canvas.getContext("2d"), time);
+    };
+    window.renderAt(0);
+  </script>
+</body>
+</html>

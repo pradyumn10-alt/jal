@@ -1,0 +1,73 @@
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            command: npm run dist:win
+          - name: macOS Apple silicon
+            os: macos-latest
+            command: npm run dist:mac:arm64
+          - name: macOS Intel
+            os: macos-latest
+            command: npm run dist:mac:x64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: macOS icon
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC=desktop/build/icon.png
+          SET=desktop/build/icon.iconset
+          rm -rf "$SET"
+          mkdir -p "$SET"
+          for size in 16 32 128 256 512; do
+            sips -z $size $size "$SRC" --out "$SET/icon_${size}x${size}.png"
+            sips -z $((size * 2)) $((size * 2)) "$SRC" --out "$SET/icon_${size}x${size}@2x.png"
+          done
+          iconutil -c icns "$SET" -o desktop/build/icon.icns
+      - name: Install and package
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm ci && ${{ matrix.command }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jal-${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            desktop/dist/*.exe
+            desktop/dist/*.dmg
+            desktop/dist/*.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true

@@ -1,0 +1,8 @@
+{
+  "provider": "ollama",
+  "ollamaModel": "qwen2.5vl:7b",
+  "ollamaBase": "http://127.0.0.1:11434/v1",
+  "dryRun": true,
+  "mode": "act",
+  "confirmAll": false
+}

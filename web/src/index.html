@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jal — voice and screen agent by Shunya Bots</title>
+  <meta name="description" content="Jal is a free, open-source voice and screen agent for Windows and macOS. It points, clicks, and types, and it asks before risky actions.">
+  <link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="pointer/jal-pointer.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="midnight-grid">
+  <header class="site-header">
+    <div class="wrap header-bar">
+      <a class="wordmark" href="#top"><img src="brand/drop.svg" width="34" height="34" alt=""><span class="name">jal</span></a>
+      <nav>
+        <a href="#how">How it works</a>
+        <a href="#download">Download</a>
+        <a href="#docs">Docs</a>
+        <a href="#try">Try</a>
+        <a class="nav-cta" id="nav-download" href="#download">Download</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <div class="wrap hero">
+      <div>
+        <p class="kicker">Shunya Bots · jal.shunyabots.com</p>
+        <h1><span class="wordmark"><img src="brand/drop.svg" width="72" height="72" alt=""><span class="name">jal</span></span></h1>
+        <p class="lede">Talk to your computer. Jal sees the screen, moves a sharp water pointer, clicks and types, and speaks back. It asks before it sends, deletes, pays, or types a password.</p>
+        <div class="actions">
+          <a class="btn btn-primary" id="hero-download" href="#download">Download Jal</a>
+          <a class="btn btn-ghost" href="#try">Try in the browser</a>
+        </div>
+        <p class="fine">Windows 11 and macOS. Free Gemini, Groq, or a local Ollama / LM Studio model. Builds are unsigned.</p>
+      </div>
+      <div class="glass states" id="states" aria-label="Water pointer states">
+        <div class="state"><canvas id="st-idle"></canvas><span>1 Idle</span></div>
+        <div class="state"><canvas id="st-move"></canvas><span>2 Move</span></div>
+        <div class="state"><canvas id="st-fly"></canvas><span>3 Velocity</span></div>
+        <div class="state"><canvas id="st-click"></canvas><span>4 Click</span></div>
+        <div class="state"><canvas id="st-hover"></canvas><span>5 Hover</span></div>
+      </div>
+    </div>
+
+    <section id="how" class="wrap">
+      <h2>How it works</h2>
+      <article class="glass" style="padding:18px 20px">
+        <p>The illustrated walkthrough is not in this version. Jal listens or takes typed text, looks at the screen, moves the water pointer, and asks before it sends, deletes, pays, or types a password.</p>
+      </article>
+    </section>
+
+    <section class="wrap" id="video">
+      <h2>Explainer</h2>
+      <article class="glass" style="padding:18px 20px">
+        <p>A short film of Jal at work is planned for a later version. Install the desktop app to use it.</p>
+      </article>
+    </section>
+
+    <section class="wrap" id="download">
+      <h2>Download</h2>
+      <p class="fine" id="download-note">Installers are attached to a GitHub release by the release workflow. Filenames below match that workflow.</p>
+      <div class="downloads">
+        <article class="glass">
+          <h3>Windows 11 x64</h3>
+          <p>NSIS installer. SmartScreen will warn because the app is unsigned: choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+          <p><a class="btn btn-primary" id="dl-win" href="#install">Jal for Windows</a></p>
+          <p class="fine" id="file-win">Jal-Setup-0.1.0-x64.exe</p>
+        </article>
+        <article class="glass">
+          <h3>macOS</h3>
+          <p>Unsigned disk image. Open it, drag Jal to Applications, then right-click Jal and choose <strong>Open</strong>. If macOS still blocks it, use System Settings → Privacy &amp; Security → <strong>Open Anyway</strong>.</p>
+          <p>
+            <a class="btn btn-primary" id="dl-mac-arm" href="#install">Apple silicon</a>
+            <a class="btn btn-ghost" id="dl-mac-intel" href="#install">Intel</a>
+          </p>
+          <p class="fine" id="file-mac">Jal-0.1.0-arm64.dmg · Jal-0.1.0-x64.dmg</p>
+        </article>
+      </div>
+      <article class="glass warn" id="install" style="margin-top:14px;padding:18px 20px;">
+        <h3>First launch</h3>
+        <p>On a Mac, allow Screen Recording, Accessibility, and Microphone. Without Accessibility, Jal can still point. On Windows, Jal cannot click an elevated window unless you start Jal elevated. Dry run stays on until you clear it in the bar.</p>
+      </article>
+    </section>
+
+    <section class="wrap" id="docs">
+      <h2>Setup</h2>
+      <div class="docs">
+        <article class="glass">
+          <h3>Providers</h3>
+          <p><strong>Gemini</strong> — <code>GEMINI_API_KEY</code>, default model <code>gemini-2.0-flash</code>. Free-tier vision.</p>
+          <p><strong>Groq</strong> — <code>GROQ_API_KEY</code> for a fast model and Whisper.</p>
+          <p><strong>Ollama</strong> — <code>ollama pull qwen2.5vl:7b</code>, served at <code>127.0.0.1:11434</code>.</p>
+          <p><strong>LM Studio</strong> — OpenAI-compatible server at <code>127.0.0.1:1234</code>.</p>
+          <p><strong>Other</strong> — any <code>/v1/chat/completions</code> base URL and <code>OPENAI_API_KEY</code> if the server requires one.</p>
+        </article>
+        <article class="glass">
+          <h3>Hotkeys</h3>
+          <p><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> show Jal</p>
+          <p><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> push-to-talk</p>
+          <p><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> emergency stop</p>
+          <p>The bar always accepts typed requests, including <code>point 500 400</code> and <code>click 500 400</code>. Coordinates run from 0 to 1000 across the screen.</p>
+        </article>
+        <article class="glass">
+          <h3>From source</h3>
+          <p>Install Node.js 22. Then:</p>
+          <p><code>cd desktop && npm ci && npm start</code></p>
+          <p>Windows installer, on a Windows machine or the release workflow: <code>npm run dist:win</code>. Output: <code>desktop/dist/Jal-Setup-0.1.0-x64.exe</code>.</p>
+          <p>macOS disk images, on a Mac: <code>npm run dist:mac:arm64</code> and <code>npm run dist:mac:x64</code>. Output: <code>desktop/dist/Jal-0.1.0-arm64.dmg</code> and <code>desktop/dist/Jal-0.1.0-x64.dmg</code>.</p>
+        </article>
+        <article class="glass">
+          <h3>Site and desktop together</h3>
+          <p>The desktop app listens on <code>ws://127.0.0.1:47321</code>. Type its pairing code in Try. Browsers on https://jal.shunyabots.com may block the socket; the Jal window itself does not need it.</p>
+          <p>Web build: <code>node web/build.mjs</code>. Publish the <code>web/dist</code> folder. No server is required.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="wrap" id="try">
+      <div class="glass try">
+        <h2>Try in the browser</h2>
+        <p class="fine">This guide highlights the shared screen. It does not click your computer unless the desktop app is running and you pair it. Your key stays in localStorage on this browser.</p>
+        <div class="docs" style="padding:0;">
+          <label>Provider
+            <select id="try-provider">
+              <option value="gemini">Gemini</option>
+              <option value="groq">Groq</option>
+              <option value="ollama">Ollama</option>
+              <option value="lmstudio">LM Studio</option>
+              <option value="openai">OpenAI-compatible</option>
+            </select>
+          </label>
+          <label>Model <input id="try-model" value="gemini-2.0-flash"></label>
+          <label>API key <input id="try-key" type="password" autocomplete="off" placeholder="Stored only in localStorage"></label>
+          <label>Base URL <input id="try-base" placeholder="http://127.0.0.1:11434/v1"></label>
+        </div>
+        <div class="actions">
+          <button class="talk" id="share" type="button">Share screen</button>
+          <button class="talk" id="hold" type="button">Hold to talk</button>
+        </div>
+        <label>Or type <input id="try-text" placeholder="Where is the Save button?"></label>
+        <div class="stage">
+          <video id="preview" autoplay muted playsinline></video>
+          <canvas class="overlay" id="preview-overlay"></canvas>
+        </div>
+        <p id="try-status" class="fine">Waiting for a screen and a request.</p>
+        <details>
+          <summary>Pair the desktop app</summary>
+          <label>Pairing code <input id="pair-code" maxlength="6" autocomplete="off"></label>
+          <button class="btn btn-ghost" id="pair" type="button">Connect to localhost</button>
+          <p class="fine">Emergency stop here also stops the desktop helper. Confirmations appear before risky actions are forwarded.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <div>Jal by Shunya Bots · <a href="https://jal.shunyabots.com">jal.shunyabots.com</a></div>
+    <div>Apache-2.0 · ideas from Freefall, Opensky, Altitude, localdive, Opendive, and OpenSkydive</div>
+  </footer>
+
+  <script src="pointer/jal-pointer.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "version": "0.1.0",
+  "repo": "",
+  "files": {
+    "win64": "Jal-Setup-0.1.0-x64.exe",
+    "macArm64": "Jal-0.1.0-arm64.dmg",
+    "macX64": "Jal-0.1.0-x64.dmg"
+  }
+}

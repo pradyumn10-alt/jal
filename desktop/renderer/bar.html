@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Jal</title>
+  <link rel="stylesheet" href="vendor/brand/theme.css">
+  <link rel="stylesheet" href="bar.css">
+</head>
+<body class="midnight-grid">
+  <main class="glass panel">
+    <header class="top">
+      <div class="wordmark">
+        <img src="vendor/brand/drop.svg" width="28" height="28" alt="">
+        <span class="name">jal</span>
+      </div>
+      <p id="status" class="status">Dry run is on</p>
+      <button id="stop" type="button" title="Emergency stop">Stop</button>
+    </header>
+    <p id="heard" class="line">Hold talk, or type a request.</p>
+    <p id="plan" class="line plan">The water pointer shows a target before Jal clicks.</p>
+    <form id="form">
+      <input id="goal" type="text" autocomplete="off" placeholder="point 500 400" aria-label="Ask Jal">
+      <button type="submit">Send</button>
+      <button id="talk" type="button">Talk</button>
+    </form>
+    <div id="confirm" class="confirm" hidden>
+      <p id="confirm-text">Allow this action?</p>
+      <button id="allow" type="button">Allow once</button>
+      <button id="cancel" type="button">Cancel</button>
+    </div>
+    <details>
+      <summary>Provider and safety</summary>
+      <label>Provider
+        <select id="provider">
+          <option value="gemini">Gemini free tier</option>
+          <option value="groq">Groq</option>
+          <option value="ollama">Ollama</option>
+          <option value="lmstudio">LM Studio</option>
+          <option value="openai">OpenAI-compatible</option>
+          <option value="mock">Demo, no key</option>
+        </select>
+      </label>
+      <label class="check"><input id="dry" type="checkbox" checked> Dry run</label>
+      <label class="check"><input id="guide" type="checkbox"> Guide only</label>
+      <label class="check"><input id="review" type="checkbox"> Confirm every action</label>
+      <p id="pair" class="pair"></p>
+    </details>
+  </main>
+  <script src="bar.js"></script>
+</body>
+</html>

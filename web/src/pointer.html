@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jal pointer</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    body { margin: 0; }
+    .sheet { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; padding: 32px; }
+    .sheet article { padding: 12px; text-align: center; }
+    canvas { width: 100%; height: 220px; }
+    @media (max-width: 800px) { .sheet { grid-template-columns: 1fr 1fr; } }
+  </style>
+</head>
+<body class="midnight-grid">
+  <main class="sheet" id="sheet"></main>
+  <script src="pointer/jal-pointer.js"></script>
+  <script>
+    const kit = JalPointerKit;
+    const states = [
+      ["1 Default", { stretch: 1 }],
+      ["2 Move", { stretch: 1.15, trail: true }],
+      ["3 Velocity", { stretch: 1.4, spray: true, trail: true }],
+      ["4 Click", { stretch: 1, click: true }],
+      ["5 Hover", { stretch: 1, hoverAmount: 1 }],
+    ];
+    const sheet = document.getElementById("sheet");
+    states.forEach(function (item, index) {
+      const article = document.createElement("article");
+      article.className = "glass";
+      const canvas = document.createElement("canvas");
+      const title = document.createElement("div");
+      title.textContent = item[0];
+      title.style.color = "#58A6FF";
+      title.style.fontWeight = "800";
+      article.append(canvas, title);
+      sheet.append(article);
+      requestAnimationFrame(function () {
+        const dpr = 2;
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        const ctx = canvas.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const x = w * 0.42;
+        const y = h * 0.28;
+        const spec = Object.assign({ x: x, y: y, angle: Math.PI / 4, scale: 1.15 }, item[1]);
+        if (spec.trail) spec.trail = [{ x: x - 36, y: y + 28, angle: spec.angle }, { x: x - 64, y: y + 48, angle: spec.angle }];
+        if (spec.spray) spec.spray = [{ x: x + 46, y: y + 30, r: 3 }, { x: x + 64, y: y + 16, r: 2 }, { x: x + 58, y: y + 48, r: 2.4 }];
+        if (spec.click) spec.ripples = [{ age: 100 }, { age: 40 }];
+        kit.drawJalCursor(ctx, spec);
+      });
+    });
+  </script>
+</body>
+</html>

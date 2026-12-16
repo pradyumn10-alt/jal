@@ -1,0 +1,77 @@
+{
+  "name": "jal",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Jal, a voice and screen desktop agent by Shunya Bots",
+  "author": "Shunya Bots",
+  "license": "Apache-2.0",
+  "main": "src/main.js",
+  "scripts": {
+    "prestart": "node ../scripts/sync-assets.mjs",
+    "start": "electron .",
+    "pretest": "node ../scripts/sync-assets.mjs",
+    "test": "node --test",
+    "doctor": "node src/cli.js doctor",
+    "demo": "node src/cli.js run --mock --dry-run --task \"point 500 400\"",
+    "dist": "node ../scripts/sync-assets.mjs && electron-builder",
+    "dist:win": "node ../scripts/sync-assets.mjs && electron-builder --win nsis --x64",
+    "dist:mac": "node ../scripts/sync-assets.mjs && electron-builder --mac dmg",
+    "dist:mac:arm64": "node ../scripts/sync-assets.mjs && electron-builder --mac dmg --arm64",
+    "dist:mac:x64": "node ../scripts/sync-assets.mjs && electron-builder --mac dmg --x64"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.shunyabots.jal",
+    "productName": "Jal",
+    "executableName": "Jal",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "renderer/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "Jal-Setup-${version}-x64.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Jal",
+      "uninstallDisplayName": "Jal"
+    },
+    "mac": {
+      "target": ["dmg"],
+      "icon": "build/icon.png",
+      "identity": null,
+      "category": "public.app-category.productivity",
+      "artifactName": "Jal-${version}-${arch}.${ext}",
+      "darkModeSupport": true
+    },
+    "dmg": {
+      "title": "Jal ${version}"
+    },
+    "linux": {
+      "target": ["AppImage"],
+      "category": "Utility",
+      "artifactName": "Jal-${version}-${arch}.${ext}"
+    }
+  }
+}

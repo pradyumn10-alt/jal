@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Planner, safety, and dry-run tests
+        working-directory: desktop
+        run: npm ci && npm test
+      - name: Build the static site
+        run: node web/build.mjs
+      - name: Site output exists
+        run: test -f web/dist/index.html && test -f web/dist/pointer/jal-pointer.js

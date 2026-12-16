@@ -1,3 +1,181 @@
-# New repo
+# Jal
 
-This repo was created by a Cursor cloud agent.
+Jal is a free voice and screen agent for Windows and macOS, by Shunya Bots. You talk or type. Jal looks at the screen, moves a water pointer, clicks and types, and speaks back. It asks before it sends, deletes, pays, or types a password.
+
+The site is meant to be served at [jal.shunyabots.com](https://jal.shunyabots.com). This repository does not deploy it and does not change DNS.
+
+## Why Electron
+
+Windows and macOS installers are the product. [Opensky](https://github.com/saadkamal/opensky) and [Opendive](https://github.com/BOT-HARI-01/opendive) are the two of the six source projects that already ship both desktops, and both are Electron. Jal uses that packaging path: one JavaScript app, `electron-builder`, an NSIS `.exe` for Windows x64, and `.dmg` files for Apple silicon and Intel.
+
+The other four are native Mac apps (Freefall, Altitude, OpenSkydive) or a Python assistant (localdive). Their licences allow copying. A single installable v0.1 cannot be those trees dropped on top of each other, so Jal reimplements the shared ideas: dry-run, local commands, a safety gate, 0–1000 coordinates, guide versus act, and pluggable Gemini, Groq, Ollama, LM Studio, and OpenAI-compatible endpoints. `docs/comparison.md` says what came from each project.
+
+The planner is plain Node. Tests run without a display.
+
+## What v0.1 includes
+
+- Desktop bar: typed requests, push-to-talk, provider picker, dry run, guide mode, confirm-every-action.
+- Always-on-top water pointer (Option B: 45° tip, stretch up to 1.4×, 24px click ripple, 180ms ease-out).
+- Screen capture sent to the selected vision model.
+- Loopback WebSocket on `127.0.0.1:47321` with a pairing code, for the website.
+- Landing page with OS-aware download buttons, setup notes, a small in-browser guide, and the same pointer.
+- GitHub Actions: tests on Ubuntu, installers on `windows-latest` and `macos-latest`.
+
+The illustrated “how it works” and the explainer film are placeholders on the page. They are not in this version.
+
+## Run it from source
+
+Node.js 22.
+
+```sh
+cd desktop
+npm ci
+npm test
+npm start
+```
+
+Dry run is on until you turn it off in the bar. With no API key, choose **Demo, no key** or type a local command:
+
+```text
+point 500 400
+click 500 400
+type hello
+scroll down
+```
+
+Coordinates are 0–1000 across the primary display. `point` only moves the water pointer. `click` moves it and, when dry run is off, clicks.
+
+`npm run doctor` prints the provider and whether a key is present. It does not print the key.
+
+## Keys
+
+Environment variables, or a gitignored `jal.config.json` / the settings file in the Jal config directory. Never commit them.
+
+| Provider | Variable | Default |
+| --- | --- | --- |
+| Gemini | `GEMINI_API_KEY` | `gemini-2.0-flash` |
+| Groq | `GROQ_API_KEY` | `llama-3.3-70b-versatile`, Whisper `whisper-large-v3-turbo` |
+| Ollama | none | `http://127.0.0.1:11434/v1`, model `qwen2.5vl:7b` |
+| LM Studio | none | `http://127.0.0.1:1234/v1` |
+| OpenAI-compatible | `OPENAI_API_KEY` if the server wants one | `OPENAI_BASE_URL` |
+
+```sh
+export GEMINI_API_KEY=...
+export JAL_PROVIDER=gemini
+```
+
+Copy `.env.example` for the full list. Ollama on a 12GB GPU: `ollama pull qwen2.5vl:7b`.
+
+Speech: the bar uses the browser speech recognizer when Electron has it. Otherwise it records about four seconds and sends that to Groq Whisper, or to a Whisper server at `JAL_WHISPER_URL` (default `http://127.0.0.1:8178/v1/audio/transcriptions`). Replies use the operating system voice. Typing always works.
+
+## Hotkeys
+
+| Chord | Action |
+| --- | --- |
+| Ctrl+Shift+J | Show the bar |
+| Ctrl+Shift+Space | Push to talk |
+| Ctrl+Shift+Esc | Emergency stop |
+
+On a Mac this is the Control key, not Command.
+
+## Windows installer
+
+Produced on a Windows runner, or on your own PC:
+
+```sh
+cd desktop
+npm ci
+npm run dist:win
+```
+
+Artifact: `desktop/dist/Jal-Setup-0.1.0-x64.exe`
+
+SmartScreen will warn because the build is unsigned. Choose **More info**, then **Run anyway**. Jal cannot click an elevated window unless Jal itself is elevated.
+
+## macOS disk images
+
+Produced on a Mac. The release workflow builds both architectures. Unsigned, so there is no Apple notarization.
+
+```sh
+cd desktop
+npm ci
+npm run dist:mac:arm64
+npm run dist:mac:x64
+```
+
+`desktop/build/icon.png` is the icon. electron-builder turns it into an `.icns` on the Mac. `scripts/make-icns.sh` does the same step by hand if you want the file first.
+
+Artifacts:
+
+- `desktop/dist/Jal-0.1.0-arm64.dmg`
+- `desktop/dist/Jal-0.1.0-x64.dmg`
+
+Gatekeeper: open the disk image, drag Jal to Applications, then right-click Jal and choose **Open**. If macOS still blocks it, use System Settings → Privacy & Security → **Open Anyway**.
+
+On first launch Jal asks for Screen Recording, Accessibility, and Microphone. Without Accessibility it can still point. Screen Recording is required for Jal to see the display.
+
+## Release workflow
+
+This machine cannot cross-compile the Windows or macOS installers. `.github/workflows/release.yml` does:
+
+| Runner | Command | File |
+| --- | --- | --- |
+| `windows-latest` | `npm run dist:win` | `Jal-Setup-0.1.0-x64.exe` |
+| `macos-latest` | `npm run dist:mac:arm64` | `Jal-0.1.0-arm64.dmg` |
+| `macos-latest` | `npm run dist:mac:x64` | `Jal-0.1.0-x64.dmg` |
+
+Push a tag `v0.1.0` on GitHub, or run the workflow by hand. Tag builds attach the three files to the GitHub release. `CSC_IDENTITY_AUTO_DISCOVERY` is false, so the Mac build stays unsigned.
+
+The site reads `web/public/downloads.json`. Set `repo` to `owner/name` after the GitHub repo exists. Buttons then point at:
+
+`https://github.com/<owner>/<name>/releases/download/v0.1.0/<file>`
+
+Until `repo` is set, the buttons jump to the build notes on the page.
+
+CI (`.github/workflows/ci.yml`) runs `npm test` in `desktop/` and `node web/build.mjs` on Ubuntu.
+
+## Website
+
+```sh
+node web/build.mjs
+```
+
+Output directory: `web/dist`. Publish that folder to Cloudflare Pages. No server. Do not deploy from this repo’s automation.
+
+The page detects Windows or macOS and leads with that download. It also has a **Try in the browser** guide: screen share, hold-to-talk or typed text, highlight on the preview. That guide does not click the computer. Pairing to `ws://127.0.0.1:47321` may be blocked from `https://jal.shunyabots.com` (mixed content). The Jal window does not need the socket.
+
+API keys typed into the page stay in `localStorage`.
+
+## Demo
+
+1. `cd desktop && npm ci && npm start`
+2. Leave dry run on. Type `point 500 400`. The water pointer moves. Nothing is clicked.
+3. Choose **Demo, no key** and type `delete the draft`. Jal plans a point and reports that a real run would ask first.
+4. Turn dry run off only when you want a real click. Ctrl+Shift+Esc stops the current turn.
+
+## Layout
+
+```text
+desktop/src        planner, safety, providers, input, Electron shell
+desktop/renderer   bar, overlay pointer, macOS permission sheet
+desktop/test       unit tests and the mock dry-run
+assets/pointer     shared water pointer
+assets/brand       drop, wordmark, colours
+web/               landing page source
+web/dist           static build, after node web/build.mjs
+docs/comparison.md what was taken from the six projects
+docs/design/       Option B board and how the pointer matches it
+```
+
+## Limits
+
+- Installers are built by GitHub Actions, not by a Linux checkout.
+- Builds are unsigned.
+- One primary display.
+- macOS scrolling uses arrow keys. Windows uses the mouse wheel.
+- The in-browser guide highlights a shared preview. It does not move the OS pointer unless the desktop app is paired, and Chrome may refuse that socket on an https page.
+- No telemetry. Screenshots and audio go only to the provider you select, or stay on the machine for Ollama and LM Studio.
+
+## Licence
+
+Apache-2.0. See `LICENSE` and `NOTICE`.
