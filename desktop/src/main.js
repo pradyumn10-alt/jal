@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-const { app, BrowserWindow, globalShortcut, ipcMain, screen, desktopCapturer, nativeImage, systemPreferences, shell, session } = require("electron");
+const { app, BrowserWindow, globalShortcut, ipcMain, screen, desktopCapturer, nativeImage, systemPreferences, shell, session, Tray, Menu } = require("electron");
 const crypto = require("crypto");
 const fs = require("fs");
 const net = require("net");
@@ -26,6 +26,7 @@ const {
   deliberateMouseMove,
   ollamaChat,
   ollamaOrigin,
+  reconcileOllamaModel,
 } = require("./hardware");
 const { intentPrompt, acceptModelText } = require("./intent");
 const { nextCaptureDelay } = require("./capture-pace");
@@ -83,6 +84,10 @@ let lastCursorPoint = null;
 let bubbleText = "";
 let bubblePartial = "";
 let bubbleBox = null;
+let tray = null;
+let invoked = false;
+let typingMode = false;
+let dismissTimer = null;
 let cursorTimer = null;
 let awakeChimed = false;
 const frameRing = createFrameRing(12);
@@ -164,7 +169,11 @@ function say(text) {
   if (!text) return;
   send(bar, "say", text);
   if (cfg.tts === "off") return;
-  speak(text);
+  speak(text, process.platform, {
+    voice: cfg.ttsVoice,
+    speed: cfg.ttsSpeed,
+    mode: cfg.tts === "system" ? "system" : "auto",
+  });
 }
 
 async function captureScreen() {
@@ -288,6 +297,13 @@ async function ensureHardware() {
   hardwareAt = Date.now();
   try {
     hardware = await probeHardware(cfg);
+    if (hardware && hardware.plan) {
+      const picked = reconcileOllamaModel(cfg.ollamaModel, hardware.installed, hardware.plan);
+      if (picked && picked !== cfg.ollamaModel) {
+        cfg.ollamaModel = picked;
+        try { saveSettings(); } catch (err) { /* keep the picked name in memory */ }
+      }
+    }
   } catch (err) {
     hardware = null;
   }
@@ -311,6 +327,7 @@ function createOverlay() {
     focusable: false,
     skipTaskbar: true,
     fullscreenable: false,
+    show: false,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -332,9 +349,10 @@ function createBar() {
     y: display.bounds.y + 24,
     transparent: true,
     frame: false,
-    alwaysOnTop: true,
+    alwaysOnTop: false,
     resizable: false,
-    skipTaskbar: false,
+    show: false,
+    skipTaskbar: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -385,7 +403,7 @@ function saveSettings() {
   if (fs.existsSync(file)) {
     try { current = JSON.parse(fs.readFileSync(file, "utf8")); } catch (err) { current = {}; }
   }
-  ["provider", "dryRun", "alwaysOnMic", "onlyMyVoice", "onboarded", "mode", "confirmAll", "geminiModel", "groqModel", "ollamaBase", "ollamaModel", "lmstudioBase", "lmstudioModel", "openaiBase", "openaiModel", "tts"].forEach(function (key) {
+  ["provider", "dryRun", "alwaysOnMic", "onlyMyVoice", "onboarded", "mode", "confirmAll", "geminiModel", "groqModel", "ollamaBase", "ollamaModel", "lmstudioBase", "lmstudioModel", "openaiBase", "openaiModel", "tts", "ttsVoice", "ttsSpeed"].forEach(function (key) {
     current[key] = key === "geminiModel" && !cfg.geminiModelPin ? "auto" : cfg[key];
   });
   fs.writeFileSync(file, JSON.stringify(current, null, 2));
@@ -403,8 +421,11 @@ function stopAll(message) {
   send(overlay, "pointer", { type: "hide" });
   send(bar, "talk-cancel", {});
   const line = message || "Stopped.";
+  bubbleText = line;
+  present("acting");
   send(bar, "status", { status: "stopped", plan: { say: line, lines: [line], risk: { risky: false, reasons: [] } } });
   if (message) say(message);
+  scheduleDismiss();
 }
 
 function queueUtterance(text) {
@@ -444,33 +465,93 @@ function queueUtterance(text) {
   handleGoal(goal);
 }
 
-function showBar() {
+function openSettings() {
   if (!bar || bar.isDestroyed()) createBar();
   if (bar.isMinimized()) bar.restore();
+  bar.setAlwaysOnTop(false);
   bar.show();
   bar.focus();
   return bar;
 }
 
-function showAndTalk() {
-  const win = showBar();
-  if (talkArmed) return;
+function present(kind) {
+  invoked = true;
+  typingMode = kind === "typing";
+  if (kind === "listening" && !String(bubbleText || "").trim()) bubbleText = "Listening";
+  if (dismissTimer) {
+    clearTimeout(dismissTimer);
+    dismissTimer = null;
+  }
+  if (!overlay || overlay.isDestroyed()) return;
+  if (typingMode) {
+    overlay.setFocusable(true);
+    overlay.show();
+    overlay.focus();
+  } else {
+    overlay.setFocusable(false);
+    overlay.showInactive();
+  }
+  sendBubble();
+}
+
+function scheduleDismiss() {
+  if (dismissTimer) clearTimeout(dismissTimer);
+  dismissTimer = setTimeout(function () {
+    dismissTimer = null;
+    if (busy || held || pendingConfirm || isSpeaking()) {
+      scheduleDismiss();
+      return;
+    }
+    invoked = false;
+    typingMode = false;
+    bubbleText = "";
+    bubblePartial = "";
+    if (overlay && !overlay.isDestroyed()) {
+      try { overlay.setFocusable(false); } catch (err) { /* already gone */ }
+      overlay.hide();
+    }
+  }, 2000);
+}
+
+function armTalk(win) {
+  if (!win || win.isDestroyed() || talkArmed) return;
   talkArmed = true;
   const deliver = function () {
     talkArmed = false;
     if (!win.isDestroyed()) send(win, "talk-toggle", {});
   };
-  if (win.isDestroyed()) {
-    talkArmed = false;
-    return;
-  }
   if (win.webContents.isLoading()) {
     win.webContents.once("did-finish-load", deliver);
     win.webContents.once("did-fail-load", function () { talkArmed = false; });
-    win.once("closed", function () { talkArmed = false; });
   } else {
     deliver();
   }
+}
+
+function showAndTalk() {
+  present("typing");
+  if (!bar || bar.isDestroyed()) createBar();
+  armTalk(bar);
+}
+
+function createTray() {
+  if (tray) return tray;
+  const image = nativeImage.createFromDataURL("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAnElEQVR4nL2TsQ2EMBRDmYQ+TQagoqO7jg3SZgcGuAVYgRE8ANN4B58iuUIITvrcFW4s/5f/k58OVBdRqPgK0INKoLKV7H0FaOEB1ATqZU320h2gBUZQM6gCqlrF3niEHNseHGxFC6i3tdibnenPAMmtFhesoDZrtVecSWeA7HmrT22Fu7XZq87knwDCI4QvMfyMjyzSI6v839/4AZNGz5d8+25KAAAAAElFTkSuQmCC");
+  try {
+    tray = new Tray(image);
+  } catch (err) {
+    tray = null;
+    return null;
+  }
+  tray.setToolTip("Jal");
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: "Listen", click: function () { present("listening"); } },
+    { label: "Settings", click: openSettings },
+    { label: "Stop", click: function () { stopAll("Stopped."); } },
+    { label: "Quit", click: function () { app.quit(); } },
+  ]));
+  tray.on("click", function () { present("listening"); });
+  return tray;
 }
 
 function waitForConfirm(outcome) {
@@ -493,6 +574,8 @@ async function handleGoal(goal, extra) {
   }
   busy = true;
   showMarks = false;
+  bubbleText = goal;
+  present("acting");
   controller = new AbortController();
   const signal = controller.signal;
   resetSpeech();
@@ -523,6 +606,7 @@ async function handleGoal(goal, extra) {
         intend: async function (input) {
           const prompt = intentPrompt(input.goal);
           const hw = await ensureHardware();
+          let modelError = "";
           if (hw && hw.plan) {
             try {
               const text = await ollamaChat(
@@ -537,6 +621,7 @@ async function handleGoal(goal, extra) {
               if (accepted) return accepted;
             } catch (err) {
               if (signal.aborted || (input.signal && input.signal.aborted) || (err && err.name === "AbortError")) throw err;
+              modelError = (err && err.message) || "Ollama failed";
             }
           }
           if (cfg.keys && cfg.keys.gemini) {
@@ -553,9 +638,10 @@ async function handleGoal(goal, extra) {
               return acceptModelText(text, input.goal);
             } catch (err) {
               if (signal.aborted || (err && err.name === "AbortError")) throw err;
+              modelError = (err && err.message) || modelError;
             }
           }
-          return null;
+          return modelError ? { error: modelError } : null;
         },
         plan: async function (input) {
           const shot = input.screen || {};
@@ -648,6 +734,11 @@ async function handleGoal(goal, extra) {
       },
     });
     if (mine !== taskGeneration || signal.aborted) return outcome;
+    if (outcome.plan && outcome.plan.lines && outcome.plan.lines.length) {
+      bubbleText = outcome.plan.lines.join("\n");
+      if (outcome.plan.note) bubbleText += "\n" + outcome.plan.note;
+      present("acting");
+    }
     send(bar, "status", outcome);
     if (outcome.plan && outcome.plan.say) say(outcome.plan.say);
     return outcome;
@@ -655,8 +746,12 @@ async function handleGoal(goal, extra) {
     if (signal.aborted || err.name === "AbortError") {
       return { status: "stopped", plan: { say: "Stopped.", lines: [], risk: { risky: false, reasons: [] } } };
     }
-    const failure = { status: "error", plan: { say: err.message, lines: [], risk: { risky: false, reasons: [] } } };
-    if (mine === taskGeneration) send(bar, "status", failure);
+    const failure = { status: "error", plan: { say: err.message, lines: [err.message], risk: { risky: false, reasons: [] } } };
+    if (mine === taskGeneration) {
+      bubbleText = err.message || "Something went wrong.";
+      present("acting");
+      send(bar, "status", failure);
+    }
     return failure;
   } finally {
     if (mine === taskGeneration) {
@@ -671,6 +766,7 @@ async function handleGoal(goal, extra) {
         showMarks = false;
         restoreChrome();
         send(overlay, "pointer", { type: "hide" });
+        scheduleDismiss();
       }
     }
   }
@@ -679,7 +775,7 @@ async function handleGoal(goal, extra) {
 function registerShortcuts() {
   globalShortcut.unregisterAll();
   const failed = registerAppShortcuts(globalShortcut, {
-    show: showBar,
+    show: function () { present("listening"); },
     talk: showAndTalk,
     openTalk: showAndTalk,
     stop: stopAll,
@@ -721,7 +817,7 @@ function watchCursor() {
   }, 32);
 }
 
-if (instanceLock.ok) app.on("second-instance", function () { showBar(); });
+if (instanceLock.ok) app.on("second-instance", function () { present("listening"); });
 
 app.whenReady().then(async function () {
   if (!instanceLock.ok) {
@@ -732,6 +828,7 @@ app.whenReady().then(async function () {
   allowMicrophone(session.defaultSession);
   createOverlay();
   createBar();
+  createTray();
   createPermissions();
   const failedShortcuts = registerShortcuts();
   bridge = startBridge({
@@ -909,12 +1006,13 @@ function bargeIn() {
 function sendBubble() {
   const awake = attentionSession.until > Date.now();
   send(overlay, "bubble", {
-    status: held ? "listening" : busy ? (isSpeaking() ? "speaking" : "acting") : awake ? "listening" : "idle",
+    status: held ? "listening" : busy ? (isSpeaking() ? "speaking" : "acting") : (awake || invoked) ? "listening" : "idle",
     text: bubbleText,
     partial: bubblePartial,
-    prompt: voiceProfile ? "" : "Say Hey Jal",
+    prompt: typingMode || voiceProfile ? "" : "Say Hey Jal",
     confirm: Boolean(pendingConfirm),
     enrolled: Boolean(voiceProfile),
+    typing: typingMode,
   });
 }
 
@@ -952,7 +1050,7 @@ function handleIncomingSpeech(raw) {
       send(bar, "chime", {});
     }
     bubbleText = "Listening";
-    sendBubble();
+    present("listening");
     return { action: "wake" };
   }
   awakeChimed = false;
@@ -1013,11 +1111,15 @@ async function answerAside(text) {
     const line = (plan && plan.say) || "I'm still on it.";
     say(line);
     bubbleText = line;
+    present("acting");
   } catch (err) {
+    bubbleText = (err && err.message) || "I'm still on it.";
+    present("acting");
     say("I'm still on it.");
   } finally {
     releaseHold();
     sendBubble();
+    scheduleDismiss();
   }
 }
 
@@ -1107,6 +1209,8 @@ ipcMain.handle("settings", function (_event, patch) {
   if (typeof next.alwaysOnMic === "boolean") cfg.alwaysOnMic = next.alwaysOnMic;
   if (typeof next.onlyMyVoice === "boolean") cfg.onlyMyVoice = next.onlyMyVoice;
   if (next.onboarded === true) cfg.onboarded = true;
+  if (typeof next.ttsVoice === "string" && /^(af_heart|af_bella|am_michael|am_adam)$/.test(next.ttsVoice)) cfg.ttsVoice = next.ttsVoice;
+  if (typeof next.ttsSpeed === "number" && next.ttsSpeed >= 0.7 && next.ttsSpeed <= 1.4) cfg.ttsSpeed = next.ttsSpeed;
   if (typeof next.geminiModel === "string" && next.geminiModel.trim()) {
     const model = next.geminiModel.trim();
     cfg.geminiModel = model === "auto" || model === "gemini-2.0-flash" ? "auto" : model;

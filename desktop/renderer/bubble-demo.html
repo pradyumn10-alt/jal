@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Jal bubble states</title>
+  <style>
+    html, body { margin: 0; background: #1b2430; color: #f4fbff; font: 14px "Segoe UI", sans-serif; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <script src="bubble.js"></script>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const mode = params.get("mode") || "medium";
+    const samples = {
+      idle: "",
+      listening: "Listening",
+      short: "Hi",
+      medium: "Open Notepad and then open Calculator.",
+      acting: "1. Open Notepad\n2. Open Calculator",
+      answer: "Both apps are in the step list. Dry run is on, so Jal did not click.",
+      long: new Array(40).fill("The bubble grows with the sentence and only starts to fade once the text is taller than most of the screen.").join(" ")
+    };
+    const canvas = document.getElementById("stage");
+    const ctx = canvas.getContext("2d");
+    function blob(x, y, w, h) {
+      ctx.beginPath();
+      ctx.moveTo(x + 18, y);
+      ctx.bezierCurveTo(x + w * 0.4, y - 6, x + w - 10, y + 8, x + w, y + 22);
+      ctx.bezierCurveTo(x + w + 8, y + h * 0.5, x + w - 6, y + h - 8, x + w - 20, y + h);
+      ctx.bezierCurveTo(x + w * 0.5, y + h + 8, x + 16, y + h - 4, x + 4, y + h - 18);
+      ctx.bezierCurveTo(x - 8, y + h * 0.45, x + 2, y + 16, x + 18, y);
+      ctx.closePath();
+    }
+    function draw() {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.floor(window.innerWidth * dpr);
+      canvas.height = Math.floor(window.innerHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      const text = samples[mode] == null ? samples.medium : samples[mode];
+      const show = JalBubble.shouldShow({ status: mode === "idle" ? "idle" : "acting", text: text, typing: false });
+      if (!show) return;
+      const laid = JalBubble.layoutText(text, window.innerWidth, window.innerHeight);
+      const place = JalBubble.placeBubble({ x: 180, y: 140 }, laid.size, { w: window.innerWidth, h: window.innerHeight });
+      ctx.save();
+      blob(place.x, place.y, laid.size.w, laid.size.h);
+      ctx.clip();
+      const g = ctx.createRadialGradient(place.x + laid.size.w * 0.38, place.y + laid.size.h * 0.32, 6, place.x + laid.size.w / 2, place.y + laid.size.h / 2, Math.max(laid.size.w, laid.size.h) * 0.72);
+      JalBubble.featherStops().forEach(function (stop) {
+        g.addColorStop(stop.t, "rgba(210, 244, 255, " + stop.a + ")");
+      });
+      ctx.fillStyle = g;
+      ctx.fillRect(place.x - 8, place.y - 8, laid.size.w + 16, laid.size.h + 16);
+      ctx.restore();
+      ctx.save();
+      blob(place.x, place.y, laid.size.w, laid.size.h);
+      ctx.clip();
+      ctx.fillStyle = "#f4fbff";
+      ctx.font = "15px Segoe UI, sans-serif";
+      laid.lines.forEach(function (line, index) {
+        ctx.fillText(line, place.x + 18, place.y + 28 + index * 22);
+      });
+      if (laid.size.scroll) {
+        const fade = ctx.createLinearGradient(0, place.y + laid.size.h - 48, 0, place.y + laid.size.h);
+        fade.addColorStop(0, "rgba(27, 36, 48, 0)");
+        fade.addColorStop(1, "rgba(27, 36, 48, 0.85)");
+        ctx.fillStyle = fade;
+        ctx.fillRect(place.x, place.y + laid.size.h - 48, laid.size.w, 48);
+      }
+      ctx.restore();
+    }
+    draw();
+    window.addEventListener("resize", draw);
+  </script>
+</body>
+</html>

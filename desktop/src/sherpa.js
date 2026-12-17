@@ -95,6 +95,53 @@ function consumeSherpa(state) {
   return { segment: state && state.segment != null ? state.segment : -1, live: "", committed: "" };
 }
 
+const SPEECH_HOST = "127.0.0.1";
+
+const LOOPBACK_C = [
+  "#define _GNU_SOURCE",
+  "#include <dlfcn.h>",
+  "#include <netinet/in.h>",
+  "#include <arpa/inet.h>",
+  "#include <string.h>",
+  "int bind(int sockfd, const struct sockaddr *addr, socklen_t addrlen) {",
+  "  static int (*real_bind)(int, const struct sockaddr *, socklen_t) = 0;",
+  "  struct sockaddr_in copy;",
+  "  if (!real_bind) real_bind = dlsym(RTLD_NEXT, \"bind\");",
+  "  if (addr && addr->sa_family == AF_INET && addrlen >= (socklen_t)sizeof(copy)) {",
+  "    memcpy(&copy, addr, sizeof(copy));",
+  "    if (copy.sin_addr.s_addr == htonl(INADDR_ANY)) {",
+  "      copy.sin_addr.s_addr = htonl(INADDR_LOOPBACK);",
+  "      return real_bind(sockfd, (struct sockaddr *)&copy, addrlen);",
+  "    }",
+  "  }",
+  "  return real_bind(sockfd, addr, addrlen);",
+  "}",
+  "",
+].join("\n");
+
+function speechEnv(pack, preload) {
+  const env = Object.assign({}, process.env);
+  if (pack && pack.lib) {
+    env.LD_LIBRARY_PATH = pack.lib + (env.LD_LIBRARY_PATH ? path.delimiter + env.LD_LIBRARY_PATH : "");
+    env.PATH = pack.lib + path.delimiter + (env.PATH || "");
+  }
+  if (preload) env.LD_PRELOAD = preload + (env.LD_PRELOAD ? " " + env.LD_PRELOAD : "");
+  return env;
+}
+
+function ensureLoopbackPreload(dir, execFileSyncImpl) {
+  const root = dir || path.join(require("os").tmpdir(), "jal-speech");
+  fs.mkdirSync(root, { recursive: true });
+  const source = path.join(root, "jal-loopback.c");
+  const library = path.join(root, "jal-loopback.so");
+  if (!fs.existsSync(library)) {
+    fs.writeFileSync(source, LOOPBACK_C);
+    const execFileSync = execFileSyncImpl || require("child_process").execFileSync;
+    execFileSync("gcc", ["-shared", "-fPIC", "-o", library, source, "-ldl"], { stdio: "ignore" });
+  }
+  return library;
+}
+
 function serverArgs(files, port) {
   return [
     "--provider=cpu",
@@ -230,15 +277,19 @@ async function prepareSpeechPack(root, platform, options) {
   return { files: files, binary: binary, lib: path.resolve(path.dirname(binary), "..", "lib") };
 }
 
-function startSherpaServer(pack, port, spawnImpl) {
+function startSherpaServer(pack, port, spawnImpl, opts) {
   const spawnFn = spawnImpl || spawn;
-  const env = Object.assign({}, process.env);
-  if (pack.lib) {
-    env.LD_LIBRARY_PATH = pack.lib + (env.LD_LIBRARY_PATH ? path.delimiter + env.LD_LIBRARY_PATH : "");
-    env.PATH = pack.lib + path.delimiter + (env.PATH || "");
+  const options = opts || {};
+  let preload = options.preload || "";
+  if (!preload && !options.skipPreload && process.platform === "linux") {
+    try {
+      preload = ensureLoopbackPreload(options.preloadDir || path.dirname(pack.binary));
+    } catch (err) {
+      preload = "";
+    }
   }
   const child = spawnFn(pack.binary, serverArgs(pack.files, port), {
-    env: env,
+    env: speechEnv(pack, preload),
     windowsHide: true,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -253,6 +304,10 @@ module.exports = {
   parseSherpaMessage: parseSherpaMessage,
   noteSherpa: noteSherpa,
   consumeSherpa: consumeSherpa,
+  SPEECH_HOST: SPEECH_HOST,
+  LOOPBACK_C: LOOPBACK_C,
+  speechEnv: speechEnv,
+  ensureLoopbackPreload: ensureLoopbackPreload,
   serverArgs: serverArgs,
   modelFilesIn: modelFilesIn,
   findModelDir: findModelDir,

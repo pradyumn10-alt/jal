@@ -10,15 +10,22 @@
     #marks { z-index: 1; }
     #stage { z-index: 2; }
     #bubble { z-index: 3; }
-    button.drop {
+    button.drop, #ask {
       position: fixed;
       z-index: 4;
       border: 0;
+      outline: 0;
+      box-shadow: none;
       color: #041018;
       font: 700 13px "Segoe UI", sans-serif;
       border-radius: 999px;
       padding: 8px 14px;
-      cursor: pointer;
+      background: transparent;
+    }
+    #ask {
+      color: #f4fbff;
+      font-weight: 500;
+      background: rgba(8, 24, 40, 0.18);
     }
     #allow { background: #b8fff4; }
     #deny { background: #ffd59a; }
@@ -29,6 +36,7 @@
   <canvas id="marks"></canvas>
   <canvas id="stage"></canvas>
   <canvas id="bubble"></canvas>
+  <input id="ask" type="text" hidden placeholder="Type to Jal" aria-label="Type to Jal" autocomplete="off">
   <button id="allow" class="drop" type="button" hidden>Allow</button>
   <button id="deny" class="drop" type="button" hidden>Deny</button>
   <script src="bubble.js"></script>

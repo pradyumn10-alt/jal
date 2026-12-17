@@ -226,19 +226,39 @@ function acceptModelText(text, goal) {
   return acceptModelIntent(data, goal);
 }
 
+function isImmediatePlan(intent, platform) {
+  if (!intent || !Array.isArray(intent.actions) || !intent.actions.length) return false;
+  const os = platform || "win32";
+  return intent.actions.every(function (action) {
+    if (action.op === "type") return Boolean(String(action.text || "").trim());
+    if (action.op === "open") return Boolean(resolveApp(action.name, os));
+    return false;
+  });
+}
+
 async function resolveIntent(goal, opts) {
   const options = opts || {};
+  const local = fallbackIntent(goal);
+  if (isImmediatePlan(local, options.platform || "win32")) return local;
+  let modelError = "";
   if (typeof options.intend === "function") {
     try {
       const raw = await options.intend({ goal: goal, signal: options.signal });
+      if (raw && raw.error && !raw.actions && !raw.steps) modelError = String(raw.error);
       const accepted = acceptModelIntent(raw, goal);
       if (accepted) return accepted;
     } catch (err) {
       if (options.signal && options.signal.aborted) throw err;
       if (err && err.name === "AbortError") throw err;
+      modelError = err && err.message ? err.message : "";
     }
   }
-  return fallbackIntent(goal);
+  if (local) {
+    if (modelError) local.note = modelError;
+    return local;
+  }
+  if (modelError) throw new Error(modelError);
+  return null;
 }
 
 function intentPrompt(goal) {
@@ -315,6 +335,7 @@ module.exports = {
   fallbackIntent: fallbackIntent,
   acceptModelIntent: acceptModelIntent,
   acceptModelText: acceptModelText,
+  isImmediatePlan: isImmediatePlan,
   resolveIntent: resolveIntent,
   intentPrompt: intentPrompt,
   resolveApp: resolveApp,

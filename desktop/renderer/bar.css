@@ -1,19 +1,22 @@
-html, body { height: 100%; }
+html, body { height: 100%; background: transparent !important; }
 body { display: grid; place-items: start center; padding: 8px; }
+.midnight-grid { background: transparent !important; background-image: none !important; }
 .panel { width: 440px; padding: 16px 16px 12px; }
 .top { display: flex; align-items: center; gap: 10px; }
 .wordmark .name { font-size: 28px; }
 .status { margin: 0; flex: 1; color: var(--sea-glass); font-size: 13px; }
 #stop, button {
-  border: 1px solid rgba(0, 246, 255, 0.45);
-  background: rgba(0, 75, 255, 0.25);
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: rgba(186, 230, 245, 0.22);
   color: white;
   border-radius: 999px;
   padding: 6px 12px;
   font: inherit;
   font-weight: 700;
 }
-#stop { background: rgba(255, 176, 32, 0.18); border-color: rgba(255, 176, 32, 0.7); }
+#stop { background: rgba(255, 176, 32, 0.22); }
 #talk { touch-action: none; user-select: none; }
 #talk[aria-pressed="true"] { background: rgba(0, 246, 255, 0.45); }
 .line { min-height: 1.3em; margin: 10px 0; color: var(--foam); }
@@ -22,8 +25,10 @@ form { display: flex; gap: 8px; }
 input, select {
   flex: 1;
   border-radius: 12px;
-  border: 1px solid rgba(0, 246, 255, 0.35);
-  background: rgba(5, 9, 20, 0.72);
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: rgba(186, 230, 245, 0.12);
   color: white;
   padding: 8px 10px;
   font: inherit;
@@ -34,12 +39,18 @@ label { display: block; margin-top: 8px; }
 .pair { font-variant-numeric: tabular-nums; letter-spacing: 0.14em; color: var(--aqua-apex); }
 .mic { width: 10px; height: 10px; border-radius: 999px; background: #355; display: inline-block; }
 .mic.on { background: #7dffa8; box-shadow: 0 0 10px #7dffa8; }
-.panel { border-radius: 28px 32px 26px 34px; }
+.panel, .glass.panel {
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  border-radius: 28px 32px 26px 34px;
+  background: radial-gradient(ellipse at 42% 28%, rgba(210, 244, 255, 0.42), rgba(210, 244, 255, 0.1) 52%, rgba(210, 244, 255, 0) 78%);
+}
 .confirm {
   margin-top: 10px;
   padding: 10px;
   border-radius: 16px;
-  border: 1px solid rgba(255, 176, 32, 0.7);
-  background: rgba(255, 176, 32, 0.08);
+  border: 0;
+  background: radial-gradient(ellipse at 40% 30%, rgba(255, 214, 160, 0.28), rgba(255, 214, 160, 0) 75%);
 }
 .confirm p { margin: 0 0 8px; }

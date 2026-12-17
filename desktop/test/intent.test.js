@@ -66,22 +66,59 @@ test("start menu lookup reads shortcut names, not the user's sentence", () => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test("a model step list is used, and a bad open name falls back offline", async () => {
-  const fromModel = await resolveIntent("Open Notepad and then open Calculator", {
+test("known open and type steps do not wait on a model", async () => {
+  let called = false;
+  const local = await resolveIntent("Open Notepad and then open Calculator", {
+    platform: "win32",
     intend: async function () {
-      return { say: "Two apps", steps: [{ op: "open_app", name: "Notepad" }, { op: "open_app", name: "Calculator" }] };
+      called = true;
+      return new Promise(function () {});
     },
   });
-  assert.equal(fromModel.source, "model");
-  assert.deepEqual(names(fromModel), ["open:Notepad", "open:Calculator"]);
+  assert.equal(called, false);
+  assert.equal(local.source, "local");
+  assert.deepEqual(names(local), ["open:Notepad", "open:Calculator"]);
 
-  const fallen = await resolveIntent("Open Notepad and then open Calculator", {
+  const typed = await resolveIntent("open notepad, type hello, then open calculator", {
+    platform: "win32",
     intend: async function () {
-      return { steps: [{ op: "open_app", name: "Notepad and then open Calculator" }] };
+      called = true;
+      throw new Error("should not run");
+    },
+  });
+  assert.equal(called, false);
+  assert.deepEqual(names(typed), ["open:notepad", "type:hello", "open:calculator"]);
+});
+
+test("a click still asks the model, and a model error is shown when nothing local matches", async () => {
+  let called = false;
+  const fromModel = await resolveIntent("what time is it", {
+    intend: async function () {
+      called = true;
+      return { say: "Hello", steps: [{ op: "say", text: "Hello" }] };
+    },
+  });
+  assert.equal(called, true);
+  assert.equal(fromModel.source, "model");
+
+  await assert.rejects(function () {
+    return resolveIntent("mark the save button", {
+      intend: async function () {
+        throw new Error("CUDA error: device kernel image is invalid");
+      },
+    });
+  }, /kernel image is invalid/);
+});
+
+test("a bad model open falls back offline for a step the splitter understands", async () => {
+  const fallen = await resolveIntent("press ctrl+s and then type hello", {
+    intend: async function () {
+      return { steps: [{ op: "open_app", name: "press ctrl+s and then type hello" }] };
     },
   });
   assert.equal(fallen.source, "local");
-  assert.deepEqual(names(fallen), ["open:Notepad", "open:Calculator"]);
+  assert.equal(fallen.actions[0].op, "key");
+  assert.equal(fallen.actions[1].text, "hello");
 
   const text = acceptModelText('{"say":"ok","steps":[{"op":"open_app","name":"Notepad"},{"op":"type","text":"Hello from Jal"}]}', "Open Notepad and type: Hello from Jal");
   assert.equal(text.actions[1].text, "Hello from Jal");

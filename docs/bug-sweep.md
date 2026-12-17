@@ -32,7 +32,7 @@ Windows reserves that chord for Task Manager, so the emergency stop never bound.
 
 The laptop config named `qwen2.5vl:7b`, which is not installed. Planning still asked for that name.
 
-When a local model is available, the planner uses the model `pickHardware` chose (`lfm3-omni` when it fits). The saved config file is not rewritten on startup.
+When a local model is available, the planner uses the model `pickHardware` chose (`lfm3-omni` when it fits). If the saved `ollamaModel` is not in `/api/tags`, Jal writes that picked name back and leaves every other config field alone.
 
 ## The status said Gemini while the local model planned
 
@@ -45,3 +45,17 @@ A 429 now throws `Gemini is rate limiting requests. Jal will keep trying a local
 ## Clicks and thumbnails at 125–200% scaling
 
 `toOsPoint` adds the display origin in DIP, then multiplies by the Windows scale. `captureLayout` keeps the full frame aspect (longest side 1280) instead of cropping a corner. A secondary monitor origin is included so a display that does not start at 0,0 is not clicked on the primary.
+
+## Planning sat on "Planning…" while Ollama crashed
+
+On the laptop, every `lfm3-omni` load failed with `CUDA error: device kernel image is invalid`. The open-and-type demo waited on that call, then said `Stopped.`
+
+A request whose every step is `open` of a known app or `type` uses the offline splitter immediately and does not call a model. Other requests give Ollama 8 seconds. A 5xx or a CUDA / kernel-image / llama-server body fails at once, then Gemini is tried, then the splitter. The bubble shows the server text. The settings window no longer says `Planning…`.
+
+## The speech server listened on every interface
+
+`sherpa-onnx-online-websocket-server` 2.0.4 has a `--port` flag and no host flag, and it binds `0.0.0.0`. On Linux, Jal compiles a small `bind()` preload and sets `LD_PRELOAD` so an any-address bind becomes `127.0.0.1`. The renderer already connects to `127.0.0.1`. The Windows binary in the pinned no-tts pack still has no host flag, so this hook is Linux-only until that binary can be wrapped.
+
+## The top card and the idle circle stayed on screen
+
+The command window is created hidden, is not always on top, and opens only from the tray Settings item. Idle shows no overlay. Ctrl+`, Ctrl+Shift+J, the tray, and "Hey Jal" show the water bubble. It fades about two seconds after the task ends. Jal does not call `minimize()`.

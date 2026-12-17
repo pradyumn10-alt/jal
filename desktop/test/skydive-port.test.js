@@ -7,7 +7,7 @@ const { Readable } = require("stream");
 
 const { nextCaptureDelay, MOVING_MS, IDLE_MS } = require("../src/capture-pace");
 const { voiceCommand, partialDecision, createPartialState, applyHeard, unfinished } = require("../src/voice-control");
-const { noteSherpa, serverArgs, downloadVerified, prepareSpeechPack, MODEL, RUNTIMES } = require("../src/sherpa");
+const { noteSherpa, serverArgs, downloadVerified, prepareSpeechPack, speechEnv, ensureLoopbackPreload, MODEL, RUNTIMES, SPEECH_HOST } = require("../src/sherpa");
 const { normalizeAction } = require("../src/actions");
 const { runTurn } = require("../src/planner");
 const { runSession } = require("../src/session");
@@ -177,6 +177,11 @@ test("the speech server is pinned to the CPU and a bad download is refused", asy
   }, 18176);
   assert.equal(args.indexOf("--provider=cpu") >= 0, true);
   assert.equal(args.some(function (arg) { return arg.indexOf("http") === 0; }), false);
+  assert.equal(SPEECH_HOST, "127.0.0.1");
+  assert.equal(args.some(function (arg) { return arg.indexOf("0.0.0.0") !== -1; }), false);
+  const env = speechEnv({ lib: "/opt/jal/lib" }, "/opt/jal/jal-loopback.so");
+  assert.match(env.LD_PRELOAD, /jal-loopback\.so/);
+  assert.match(env.LD_LIBRARY_PATH, /\/opt\/jal\/lib/);
   assert.equal(MODEL.sha256, "8a6fca056e1a342546edd78be4d50274e2c01898e7b8ae8fc336f6410319c399");
   assert.equal(RUNTIMES.win32.bytes, 32427158);
   assert.match(RUNTIMES.win32.file, /win-x64/);
@@ -211,6 +216,20 @@ test("the bar keeps hold-to-talk and adds always listening", () => {
   assert.ok(samples.length >= 7);
   const bytes = pcmBytes(samples);
   assert.equal(bytes.byteLength, samples.length * 4);
+});
+
+test("a linux any-address bind is forced onto 127.0.0.1", () => {
+  if (process.platform !== "linux") return;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jal-loop-"));
+  const library = ensureLoopbackPreload(dir);
+  const script = "const net=require('net'); const s=net.createServer(); s.listen(0,'0.0.0.0',function(){ process.stdout.write(s.address().address); s.close(); });";
+  const result = require("child_process").spawnSync(process.execPath, ["-e", script], {
+    env: Object.assign({}, process.env, { LD_PRELOAD: library }),
+    encoding: "utf8",
+  });
+  fs.rmSync(dir, { recursive: true, force: true });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.trim(), "127.0.0.1");
 });
 
 test("Valen-Team's Apache license is kept and named in the comparison", () => {

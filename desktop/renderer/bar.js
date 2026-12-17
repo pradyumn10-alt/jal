@@ -56,6 +56,10 @@ function render(state) {
   if (mine && typeof state.onlyMyVoice === "boolean") mine.checked = state.onlyMyVoice;
   sherpaPort = state.sherpaPort || 0;
   sherpaStatus = state.sherpaStatus || "off";
+  const voicePick = document.getElementById("tts-voice");
+  if (voicePick && state.ttsVoice) voicePick.value = state.ttsVoice;
+  const speedPick = document.getElementById("tts-speed");
+  if (speedPick && state.ttsSpeed) speedPick.value = String(state.ttsSpeed);
   guide.checked = state.mode === "guide";
   review.checked = Boolean(state.confirmAll);
   pair.textContent = "Pairing code " + state.pairingCode + "  ·  ws://127.0.0.1:" + state.port;
@@ -103,7 +107,7 @@ async function submit(text) {
   const value = text.trim();
   if (!value) return;
   heardEl.textContent = value;
-  planEl.textContent = "Planning…";
+  planEl.textContent = value;
   confirmBox.hidden = true;
   const outcome = await window.jal.submit(value);
   showStatus(outcome);
@@ -128,6 +132,8 @@ async function save() {
     onboarded: true,
     mode: guide.checked ? "guide" : "act",
     confirmAll: review.checked,
+    ttsVoice: document.getElementById("tts-voice") ? document.getElementById("tts-voice").value : "af_heart",
+    ttsSpeed: document.getElementById("tts-speed") ? Number(document.getElementById("tts-speed").value) : 1,
   });
 }
 provider.addEventListener("change", save);
@@ -137,6 +143,10 @@ const mineBox = document.getElementById("mine");
 if (mineBox) mineBox.addEventListener("change", save);
 guide.addEventListener("change", save);
 review.addEventListener("change", save);
+const voicePickEl = document.getElementById("tts-voice");
+if (voicePickEl) voicePickEl.addEventListener("change", save);
+const speedPickEl = document.getElementById("tts-speed");
+if (speedPickEl) speedPickEl.addEventListener("change", save);
 
 window.jal.on("status", showStatus);
 window.jal.on("say", function (text) {

@@ -68,6 +68,7 @@ async function runSession(options) {
     intent = await resolveIntent(goal, {
       intend: opts.model && opts.model.intend,
       signal: signal,
+      platform: opts.platform || process.platform,
     });
   }
   const hasSteps = Boolean(intent && intent.actions && intent.actions.length);
@@ -91,8 +92,9 @@ async function runSession(options) {
       planSource: hasSteps ? (intent.source || "local") : undefined,
       maxActions: opts.maxActions || 8,
     }));
+    if (hasSteps && intent.note && result.plan) result.plan.note = intent.note;
     if (dryRun && result.plan) {
-      result.plan.note = "Dry run is on, so Jal did not click or type. Turn dry run off to let Jal act.";
+      result.plan.note = (result.plan.note ? result.plan.note + " " : "") + "Dry run is on, so Jal did not click or type. Turn dry run off to let Jal act.";
     }
     return result;
   }

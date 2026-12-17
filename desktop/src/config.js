@@ -27,7 +27,9 @@ const DEFAULTS = {
   whisperUrl: "http://127.0.0.1:8178/v1/audio/transcriptions",
   port: 47321,
   maxActions: 8,
-  tts: "system",
+  tts: "auto",
+  ttsVoice: "af_heart",
+  ttsSpeed: 1,
 };
 
 function configDir() {
@@ -143,6 +145,8 @@ function publicConfig(cfg) {
     confirmAll: cfg.confirmAll,
     port: cfg.port,
     tts: cfg.tts,
+    ttsVoice: cfg.ttsVoice || "af_heart",
+    ttsSpeed: cfg.ttsSpeed || 1,
     keys: {
       gemini: Boolean(cfg.keys && cfg.keys.gemini),
       groq: Boolean(cfg.keys && cfg.keys.groq),

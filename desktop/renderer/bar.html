@@ -47,6 +47,15 @@
       <p id="hello" class="line">Say Hey Jal. Hold Talk and Ctrl+` still work. Ctrl+Shift+Q stops Jal.</p>
       <button id="enroll" type="button">Teach my voice</button>
       <button id="forget" type="button">Forget my voice</button>
+      <label>US English voice
+        <select id="tts-voice">
+          <option value="af_heart">Heart, warm</option>
+          <option value="af_bella">Bella</option>
+          <option value="am_michael">Michael</option>
+          <option value="am_adam">Adam</option>
+        </select>
+      </label>
+      <label>Voice speed <input id="tts-speed" type="range" min="0.7" max="1.4" step="0.05" value="1"></label>
       <label class="check"><input id="guide" type="checkbox"> Guide only</label>
       <label class="check"><input id="review" type="checkbox"> Confirm every action</label>
       <p id="pair" class="pair"></p>

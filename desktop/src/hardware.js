@@ -16,6 +16,7 @@ const { plannerPrompt } = require("./prompt");
 const { parsePlan } = require("./actions");
 
 const REALTIME_BYTES = 12 * 1024 * 1024 * 1024;
+const PLAN_TIMEOUT_MS = 8000;
 
 const KNOWN = [
   { match: "lfm3-omni", sees: true, hears: true },
@@ -153,7 +154,31 @@ async function probeHardware(cfg, fetchImpl) {
   const models = (payload && payload.models || []).map(function (item) {
     return { name: item.name || item.model || "", size: Number(item.size) || 0 };
   });
-  return pickHardware(models);
+  const choice = pickHardware(models);
+  if (!choice) return null;
+  choice.installed = models.map(function (item) { return item.name; });
+  return choice;
+}
+
+function reconcileOllamaModel(saved, installed, picked) {
+  if (!picked) return "";
+  const names = installed || [];
+  const wanted = String(saved || "").trim();
+  if (!wanted) return picked;
+  const hit = names.some(function (name) {
+    const value = String(name || "");
+    return value === wanted || value.split(":")[0] === wanted.split(":")[0];
+  });
+  return hit ? "" : picked;
+}
+
+function ollamaLoadError(status, raw) {
+  const text = String(raw || "").replace(/\s+/g, " ").trim();
+  const broken = status >= 500 || /CUDA error|kernel image is invalid|llama-server|unable to load model/i.test(text);
+  if (!broken) return null;
+  const error = new Error(text.slice(0, 280) || ("Ollama returned " + status));
+  error.code = "ollama_load";
+  return error;
 }
 
 function chatBody(model, content, images) {
@@ -167,10 +192,11 @@ function chatBody(model, content, images) {
   };
 }
 
-async function ollamaChat(origin, model, content, images, fetchFn, signal) {
+async function ollamaChat(origin, model, content, images, fetchFn, signal, timeoutMs) {
   let response;
+  const limit = timeoutMs || PLAN_TIMEOUT_MS;
   try {
-    const timeout = typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(20000) : null;
+    const timeout = typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(limit) : null;
     const linked = signal && timeout && AbortSignal.any ? AbortSignal.any([signal, timeout]) : (signal || timeout);
     response = await fetchFn(origin + "/api/chat", {
       method: "POST",
@@ -181,7 +207,7 @@ async function ollamaChat(origin, model, content, images, fetchFn, signal) {
   } catch (err) {
     if (err && (err.name === "AbortError" || err.name === "TimeoutError")) {
       if (signal && signal.aborted) throw err;
-      const error = new Error("Ollama took too long, so Jal stopped waiting. Gemini can still answer if a key is set.");
+      const error = new Error("Ollama took too long (" + Math.round(limit / 1000) + "s), so Jal stopped waiting. Gemini can still answer if a key is set.");
       error.code = "timeout";
       throw error;
     }
@@ -190,6 +216,8 @@ async function ollamaChat(origin, model, content, images, fetchFn, signal) {
     throw error;
   }
   const raw = await response.text();
+  const loaded = ollamaLoadError(response.status, raw);
+  if (loaded) throw loaded;
   if (!response.ok) {
     const error = new Error("Ollama returned " + response.status + ": " + String(raw || "").slice(0, 180));
     error.code = "provider_status";
@@ -237,6 +265,9 @@ async function planLocal(cfg, hardware, input, fetchImpl) {
 
 module.exports = {
   REALTIME_BYTES: REALTIME_BYTES,
+  PLAN_TIMEOUT_MS: PLAN_TIMEOUT_MS,
+  reconcileOllamaModel: reconcileOllamaModel,
+  ollamaLoadError: ollamaLoadError,
   pickHardware: pickHardware,
   ollamaOrigin: ollamaOrigin,
   framesForModel: framesForModel,

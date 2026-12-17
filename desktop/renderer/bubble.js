@@ -8,8 +8,26 @@
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof root !== "undefined") root.JalBubble = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
-  const MAX_W = 420;
+  const MAX_W = 460;
   const OFFSET = 22;
+  const SCROLL_FRACTION = 0.6;
+
+  function featherStops() {
+    return [
+      { t: 0, a: 0.46 },
+      { t: 0.42, a: 0.28 },
+      { t: 0.72, a: 0.08 },
+      { t: 1, a: 0 },
+    ];
+  }
+
+  function shouldShow(state) {
+    if (!state) return false;
+    if (state.confirm || state.typing) return true;
+    if (state.status && state.status !== "idle") return true;
+    if (String(state.text || "").trim() || String(state.partial || "").trim()) return true;
+    return false;
+  }
 
   function spring(current, target, dt) {
     const frame = Math.max(1, dt || 16);
@@ -18,29 +36,39 @@
   }
 
   function wrapText(text, maxWidth, measure) {
-    const words = String(text || "").split(/\s+/).filter(Boolean);
     const lines = [];
-    let line = "";
-    words.forEach(function (word) {
-      const next = line ? line + " " + word : word;
-      if (measure(next) > maxWidth && line) {
-        lines.push(line);
-        line = word;
-      } else {
-        line = next;
-      }
+    String(text || "").split(/\n/).forEach(function (block) {
+      const words = block.split(/\s+/).filter(Boolean);
+      let line = "";
+      words.forEach(function (word) {
+        const next = line ? line + " " + word : word;
+        if (measure(next) > maxWidth && line) {
+          lines.push(line);
+          line = word;
+        } else {
+          line = next;
+        }
+      });
+      if (line) lines.push(line);
     });
-    if (line) lines.push(line);
-    return lines.slice(0, 8);
+    if (!lines.length && text) lines.push(String(text).slice(0, 80));
+    return lines;
   }
 
-  function measureSize(lines, partial) {
-    const count = Math.max(1, lines.length + (partial ? 1 : 0));
-    const width = Math.min(MAX_W, Math.max(148, lines.reduce(function (wide, line) {
-      return Math.max(wide, Math.min(MAX_W, 18 + line.length * 8));
-    }, 148)));
-    const height = 36 + count * 22;
-    return { w: width, h: height };
+  function measureSize(lines, partial, screenH) {
+    const count = Math.max(1, (lines || []).length + (partial ? 1 : 0));
+    const width = Math.min(MAX_W, Math.max(160, (lines || []).reduce(function (wide, line) {
+      return Math.max(wide, Math.min(MAX_W, 36 + String(line).length * 7.6));
+    }, 160)));
+    const full = 32 + count * 22;
+    const cap = Math.max(120, Math.round((screenH || 900) * SCROLL_FRACTION));
+    return { w: width, h: Math.min(full, cap), full: full, scroll: full > cap };
+  }
+
+  function layoutText(text, screenW, screenH) {
+    const maxW = Math.min(MAX_W, Math.max(180, (screenW || 1280) - 64));
+    const lines = wrapText(text, maxW - 40, function (line) { return String(line).length * 7.6; });
+    return { lines: lines, size: measureSize(lines, "", screenH || 900) };
   }
 
   function placeBubble(cursor, size, screen) {
@@ -72,9 +100,13 @@
   return {
     MAX_W: MAX_W,
     OFFSET: OFFSET,
+    SCROLL_FRACTION: SCROLL_FRACTION,
+    featherStops: featherStops,
+    shouldShow: shouldShow,
     spring: spring,
     wrapText: wrapText,
     measureSize: measureSize,
+    layoutText: layoutText,
     placeBubble: placeBubble,
     hitsBubble: hitsBubble,
   };

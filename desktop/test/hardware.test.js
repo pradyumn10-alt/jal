@@ -9,6 +9,10 @@ const {
   mouseShouldStop,
   chatBody,
   planLocal,
+  ollamaChat,
+  ollamaLoadError,
+  reconcileOllamaModel,
+  PLAN_TIMEOUT_MS,
   REALTIME_BYTES,
 } = require("../src/hardware");
 
@@ -140,4 +144,37 @@ test("a spoken phrase becomes a wav and a partial can fire while speech continue
   assert.equal(wav.length, 44 + 6);
   const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
   assert.equal(view.getUint32(24, true), 16000);
+});
+
+test("a missing saved Ollama name is replaced by the model that is installed", () => {
+  assert.equal(PLAN_TIMEOUT_MS, 8000);
+  assert.equal(reconcileOllamaModel("qwen2.5vl:7b", ["lfm3-omni:latest"], "lfm3-omni:latest"), "lfm3-omni:latest");
+  assert.equal(reconcileOllamaModel("lfm3-omni:latest", ["lfm3-omni:latest"], "lfm3-omni:latest"), "");
+  assert.equal(reconcileOllamaModel("lfm3-omni", ["lfm3-omni:latest"], "lfm3-omni:latest"), "");
+});
+
+test("an Ollama load failure is the server text, and a hung plan stops at the budget", async () => {
+  const broken = ollamaLoadError(500, "CUDA error: device kernel image is invalid");
+  assert.match(broken.message, /kernel image is invalid/);
+  assert.equal(broken.code, "ollama_load");
+  await assert.rejects(function () {
+    return ollamaChat("http://127.0.0.1:9", "lfm3-omni:latest", "hi", [], async function () {
+      return { ok: false, status: 500, text: async function () { return "CUDA error: device kernel image is invalid"; } };
+    });
+  }, /kernel image is invalid/);
+  await assert.rejects(function () {
+    return ollamaChat("http://127.0.0.1:9", "lfm3-omni:latest", "hi", [], function (_url, opts) {
+      return new Promise(function (_resolve, reject) {
+        const timer = setTimeout(function () { reject(new Error("hung")); }, 500);
+        if (opts.signal) {
+          opts.signal.addEventListener("abort", function () {
+            clearTimeout(timer);
+            const error = new Error("aborted");
+            error.name = "TimeoutError";
+            reject(error);
+          });
+        }
+      });
+    }, null, 40);
+  }, /took too long \(0s\)/);
 });
