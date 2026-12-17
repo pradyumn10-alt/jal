@@ -10,7 +10,9 @@
  */
 
 const { spawn } = require("child_process");
+const fs = require("fs");
 const { toOsPoint } = require("./grounding");
+const { resolveApp, listStartMenuShortcuts, windowsStartMenuRoots } = require("./intent");
 
 const WINDOWS_SCRIPT = String.raw`
 $ErrorActionPreference = 'Stop'
@@ -153,8 +155,8 @@ function macKeystroke(action) {
   return 'tell application "System Events" to keystroke ' + quoted + suffix;
 }
 
-function payloadFor(action, platform, scaleFactor) {
-  const point = function (px, py) { return toOsPoint(px, py, platform, scaleFactor); };
+function payloadFor(action, platform, scaleFactor, origin) {
+  const point = function (px, py) { return toOsPoint(px, py, platform, scaleFactor, origin); };
   const body = { op: action.op };
   if (action.px != null) {
     const p = point(action.px, action.py);
@@ -182,66 +184,37 @@ function payloadFor(action, platform, scaleFactor) {
   return body;
 }
 
-function resolveOpenName(name, platform) {
-  const key = String(name || "").trim().toLowerCase();
-  const windows = {
-    calculator: "calc",
-    notes: "notepad",
-    files: "explorer",
-    edge: "msedge",
-    settings: "ms-settings:",
-  };
-  const mac = {
-    calculator: "Calculator",
-    notepad: "TextEdit",
-    notes: "Notes",
-    files: "Finder",
-    explorer: "Finder",
-    chrome: "Google Chrome",
-    edge: "Microsoft Edge",
-    settings: "System Settings",
-  };
-  if (platform === "win32" && windows[key]) return windows[key];
-  if (platform === "darwin" && mac[key]) return mac[key];
-  return String(name || "");
-}
-
-function buildInvocation(action, platform, scaleFactor) {
+function buildInvocation(action, platform, scaleFactor, origin, shortcuts) {
   const os = platform || process.platform;
   if (action.op === "open") {
-    const name = resolveOpenName(action.name || "", os);
-    if (isSafeUrl(name)) {
-      if (os === "win32") {
-        return { command: "powershell.exe", args: ["-NoProfile", "-Command", "Start-Process '" + name.replace(/'/g, "''") + "'"], input: "" };
-      }
-      if (os === "darwin") return { command: "open", args: [name], input: "" };
-      return { command: "xdg-open", args: [name], input: "" };
-    }
-    if (os === "win32" && name === "ms-settings:") {
-      return { command: "powershell.exe", args: ["-NoProfile", "-Command", "Start-Process 'ms-settings:'"], input: "" };
-    }
-    if (!isSafeName(name)) {
+    const launch = resolveApp(action.name || "", os, shortcuts);
+    if (!launch) {
       const error = new Error("refusing to open that name");
       error.code = "unsafe_open";
       throw error;
     }
+    const target = launch.target.replace(/'/g, "''");
     if (os === "win32") {
-      return { command: "powershell.exe", args: ["-NoProfile", "-Command", "Start-Process '" + name.replace(/'/g, "''") + "'"], input: "" };
+      return { command: "powershell.exe", args: ["-NoProfile", "-Command", "Start-Process -FilePath '" + target + "'"], input: "" };
     }
-    if (os === "darwin") return { command: "open", args: ["-a", name], input: "" };
-    return { command: "xdg-open", args: [name], input: "" };
+    if (isSafeUrl(launch.target)) {
+      if (os === "darwin") return { command: "open", args: [launch.target], input: "" };
+      return { command: "xdg-open", args: [launch.target], input: "" };
+    }
+    if (os === "darwin") return { command: "open", args: ["-a", launch.target], input: "" };
+    return { command: "xdg-open", args: [launch.target], input: "" };
   }
 
   if (os === "win32") {
     return {
       command: "powershell.exe",
       args: ["-NoProfile", "-STA", "-Command", WINDOWS_SCRIPT],
-      input: JSON.stringify(payloadFor(action, os, scaleFactor)),
+      input: JSON.stringify(payloadFor(action, os, scaleFactor, origin)),
     };
   }
 
   if (os === "darwin") {
-    const body = payloadFor(action, os, scaleFactor);
+    const body = payloadFor(action, os, scaleFactor, origin);
     if (action.op === "move") {
       const script = 'ObjC.import("CoreGraphics"); var p = $.CGPointMake(' + body.x + ", " + body.y + "); var e = $.CGEventCreateMouseEvent(null, 5, p, 0); $.CGEventPost(0, e);";
       return { command: "osascript", args: ["-l", "JavaScript", "-e", script], input: "" };
@@ -284,7 +257,7 @@ line.split("\n").filter(Boolean).forEach(function (item) { args.push("-e", item)
 return { command: "osascript", args: args, input: "" };
   }
 
-  const body = payloadFor(action, os, scaleFactor);
+  const body = payloadFor(action, os, scaleFactor, origin);
   if (action.op === "click") return { command: "xdotool", args: ["mousemove", String(body.x), String(body.y), "click", "1"], input: "" };
   if (action.op === "double_click") return { command: "xdotool", args: ["mousemove", String(body.x), String(body.y), "click", "--repeat", "2", "1"], input: "" };
   if (action.op === "right_click") return { command: "xdotool", args: ["mousemove", String(body.x), String(body.y), "click", "3"], input: "" };
@@ -349,7 +322,15 @@ class PlatformExecutor {
     const opts = options || {};
     this.platform = opts.platform || process.platform;
     this.scaleFactor = opts.scaleFactor || 1;
+    this.origin = opts.origin || null;
     this.spawn = opts.spawn || spawn;
+    this.shortcuts = opts.shortcuts || null;
+  }
+  menuShortcuts() {
+    if (this.shortcuts) return this.shortcuts;
+    if (this.platform !== "win32") return [];
+    if (!this.menuCache) this.menuCache = listStartMenuShortcuts(fs, windowsStartMenuRoots());
+    return this.menuCache;
   }
   async perform(action, signal) {
     if (action.op === "point" || action.op === "say" || action.op === "done") return;
@@ -358,7 +339,8 @@ class PlatformExecutor {
       return;
     }
     const scale = typeof this.scaleFactor === "function" ? this.scaleFactor() : this.scaleFactor;
-    const invocation = buildInvocation(action, this.platform, scale);
+    const origin = typeof this.origin === "function" ? this.origin() : this.origin;
+    const invocation = buildInvocation(action, this.platform, scale, origin, action.op === "open" ? this.menuShortcuts() : null);
     await runProcess(invocation, this.spawn, signal);
   }
 }

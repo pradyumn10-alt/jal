@@ -29,7 +29,7 @@ async function runTurn(options) {
   }
 
   let parsed = opts.prepared || parseLocalCommand(goal);
-  let source = opts.prepared ? "replay" : "local";
+  let source = opts.planSource || (opts.prepared ? "replay" : "local");
   if (!parsed) {
     if (!opts.model || typeof opts.model.plan !== "function") {
       const error = new Error("no model configured for that request");
@@ -92,7 +92,7 @@ async function runTurn(options) {
     if (signal && signal.aborted) {
       return { status: "stopped", plan: preview, executed: executed };
     }
-    const visual = action.op === "point" || action.op === "say" || action.op === "done" || action.op === "highlight" || action.op === "draw";
+    const visual = action.op === "point" || action.op === "say" || action.op === "done" || action.op === "highlight" || action.op === "draw" || action.op === "ellipse" || action.op === "arrow" || action.op === "path" || action.op === "label";
     if (!opts.dryRun && !visual && opts.executor) {
       await opts.executor.perform(action, signal);
     }

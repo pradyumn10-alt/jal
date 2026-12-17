@@ -1,0 +1,47 @@
+# Bug sweep
+
+Live failures reported against Jal 0.1.3 build `7e564d4`, and what this branch does about them.
+
+## A sentence was launched as an app
+
+`Open Notepad and then open Calculator` became `Start-Process 'Notepad and then open Calculator'`. `Open Notepad and type: Hello from Jal` failed the same way, with `refusing to open that name`, and no model was called.
+
+`parseLocalCommand` treated any text starting with `open` as one app name.
+
+Every typed or spoken request now goes through `desktop/src/intent.js`. The local model (`lfm3-omni`) or Gemini returns an ordered step list. The deterministic splitter is only the offline fallback, and it splits on `and`, `then`, and commas when the next piece is a command. Each step is a schema action (`open_app`, `type`, `hotkey`, `click`, and the rest). `open_app` resolves through an allowlist or a Start Menu `.lnk` whose display name matches. Free text is never passed to `Start-Process`. The steps run one at a time, with a screen look after each, and the bar and bubble show the list.
+
+## The mouse guard stopped a task on Jal's own cursor
+
+A writing task ended with `Stopped because the mouse moved` after Jal moved the pointer. The guard compared the cursor to the original anchor, so Jal's own move looked like a grab.
+
+`deliberateMouseMove` stops only when the pointer travels at least 24 px within 150 ms, and not while Jal is injecting the move. The bubble says to say `continue`.
+
+## A second launch crashed on the bridge port
+
+A second `Jal.exe` threw an uncaught `EADDRINUSE` on `127.0.0.1:47321`.
+
+`claimInstance` takes the single-instance lock and focuses the running app. The bridge `listen` error is caught and reported instead of crashing the process.
+
+## Ctrl+Shift+Esc could not be registered
+
+Windows reserves that chord for Task Manager, so the emergency stop never bound.
+
+`Control+Shift+Q` is registered as the fallback and shown as the stop key. The Stop button still works.
+
+## The saved Ollama model was not installed
+
+The laptop config named `qwen2.5vl:7b`, which is not installed. Planning still asked for that name.
+
+When a local model is available, the planner uses the model `pickHardware` chose (`lfm3-omni` when it fits). The saved config file is not rewritten on startup.
+
+## The status said Gemini while the local model planned
+
+`activeEngine` reports the model that will actually plan, and Gemini as the fallback, without changing the saved provider.
+
+## Gemini 429 was an opaque failure
+
+A 429 now throws `Gemini is rate limiting requests. Jal will keep trying a local model when Ollama is up.`
+
+## Clicks and thumbnails at 125–200% scaling
+
+`toOsPoint` adds the display origin in DIP, then multiplies by the Windows scale. `captureLayout` keeps the full frame aspect (longest side 1280) instead of cropping a corner. A secondary monitor origin is included so a display that does not start at 0,0 is not clicked on the primary.

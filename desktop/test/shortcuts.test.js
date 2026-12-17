@@ -7,6 +7,7 @@ test("ctrl backtick is registered next to the existing shortcuts", function () {
   assert.equal(ACCELERATORS.show, "Control+Shift+J");
   assert.equal(ACCELERATORS.talk, "Control+Shift+Space");
   assert.equal(ACCELERATORS.stop, "Control+Shift+Escape");
+  assert.equal(ACCELERATORS.stopFallback, "Control+Shift+Q");
 });
 
 test("a held talk shortcut does not toggle off on key repeat", function () {
@@ -42,6 +43,7 @@ test("register reports a shortcut the operating system refused", function () {
     "Control+Shift+Space",
     "Control+`",
     "Control+Shift+Escape",
+    "Control+Shift+Q",
   ]);
 });
 

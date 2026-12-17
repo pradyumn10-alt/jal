@@ -71,14 +71,23 @@ function framesForModel(shots) {
   const list = (shots || []).filter(function (shot) { return shot && shot.jpegBase64; });
   if (!list.length) return [];
   const newest = list[list.length - 1];
-  const older = list.length >= 3 ? list[list.length - 3] : list[0];
+  let older = list.length >= 3 ? list[list.length - 3] : list[0];
+  if (newest.at) {
+    const target = newest.at - 800;
+    for (let i = list.length - 2; i >= 0; i -= 1) {
+      if (list[i].at && list[i].at <= target) {
+        older = list[i];
+        break;
+      }
+    }
+  }
   if (older === newest || older.jpegBase64 === newest.jpegBase64) return [newest.jpegBase64];
   return [older.jpegBase64, newest.jpegBase64];
 }
 
 function createFrameRing(limit) {
   const frames = [];
-  const cap = limit || 4;
+  const cap = limit || 12;
   return {
     push: function (shot) {
       if (!shot) return;
@@ -95,6 +104,33 @@ function mouseShouldStop(anchor, current, ownUntil, now, threshold) {
   const dx = Number(current.x) - Number(anchor.x);
   const dy = Number(current.y) - Number(anchor.y);
   return Math.hypot(dx, dy) >= (threshold || 24);
+}
+
+function deliberateMouseMove(previous, current, ownUntil, now, threshold, windowMs) {
+  if (!previous || !current) return false;
+  if (ownUntil && now < ownUntil) return false;
+  const dt = now - Number(previous.at || 0);
+  const limit = windowMs || 150;
+  if (!(dt > 0 && dt <= limit)) return false;
+  const dx = Number(current.x) - Number(previous.x);
+  const dy = Number(current.y) - Number(previous.y);
+  return Math.hypot(dx, dy) >= (threshold || 24);
+}
+
+function activeEngine(cfg, hardware) {
+  if (hardware && hardware.plan) {
+    const saved = cfg && cfg.provider ? cfg.provider : "";
+    return {
+      provider: "ollama",
+      model: hardware.plan,
+      fallback: saved && saved !== "ollama" ? saved : "",
+    };
+  }
+  return {
+    provider: (cfg && cfg.provider) || "gemini",
+    model: "",
+    fallback: "",
+  };
 }
 
 async function probeHardware(cfg, fetchImpl) {
@@ -134,14 +170,21 @@ function chatBody(model, content, images) {
 async function ollamaChat(origin, model, content, images, fetchFn, signal) {
   let response;
   try {
+    const timeout = typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(20000) : null;
+    const linked = signal && timeout && AbortSignal.any ? AbortSignal.any([signal, timeout]) : (signal || timeout);
     response = await fetchFn(origin + "/api/chat", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(chatBody(model, content, images)),
-      signal: signal,
+      signal: linked || undefined,
     });
   } catch (err) {
-    if (err && err.name === "AbortError") throw err;
+    if (err && (err.name === "AbortError" || err.name === "TimeoutError")) {
+      if (signal && signal.aborted) throw err;
+      const error = new Error("Ollama took too long, so Jal stopped waiting. Gemini can still answer if a key is set.");
+      error.code = "timeout";
+      throw error;
+    }
     const error = new Error("Ollama didn't connect at " + origin + ".");
     error.code = "network";
     throw error;
@@ -173,10 +216,13 @@ async function planLocal(cfg, hardware, input, fetchImpl) {
   const shot = input && input.screen || {};
   const listed = (shot.frames && shot.frames.length) ? shot.frames : (shot.jpegBase64 ? [shot.jpegBase64] : []);
   const images = listed.map(bareBase64).filter(Boolean).slice(0, 2);
+  if (shot.crop) images.push(bareBase64(shot.crop));
   const prompt = "Respond in text.\n" + plannerPrompt(input.goal, {
     history: input.history || [],
     unchanged: Boolean(input.unchanged),
     frames: images.length,
+    point: input.point || shot.point || null,
+    crop: Boolean(shot.crop),
   });
   const text = await ollamaChat(
     ollamaOrigin(cfg && cfg.ollamaBase),
@@ -196,6 +242,8 @@ module.exports = {
   framesForModel: framesForModel,
   createFrameRing: createFrameRing,
   mouseShouldStop: mouseShouldStop,
+  deliberateMouseMove: deliberateMouseMove,
+  activeEngine: activeEngine,
   probeHardware: probeHardware,
   chatBody: chatBody,
   planLocal: planLocal,

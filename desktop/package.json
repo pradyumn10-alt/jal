@@ -40,6 +40,7 @@
     "files": [
       "src/**/*",
       "renderer/**/*",
+      "third_party/**/*",
       "package.json"
     ],
     "asar": true,

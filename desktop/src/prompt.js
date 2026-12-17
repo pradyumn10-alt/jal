@@ -21,7 +21,13 @@ function plannerPrompt(goal, context) {
     lines.push("", "The previous action did not change the screen. Choose a different control, or finish.");
   }
   if (extra.frames > 1) {
-    lines.push("", "The attached images are the same screen a moment apart, oldest first. Act on the newest one.");
+    lines.push("", extra.crop
+      ? "The attached images are the screen, oldest first. The last image is a zoom around the pointer. Act on that spot when the person says this, that, or here."
+      : "The attached images are the same screen a moment apart, oldest first. Act on the newest one.");
+  }
+  if (extra.point && extra.point.x != null) {
+    lines.push("", "The pointer is at " + extra.point.x + ", " + extra.point.y + " in this 0–1000 frame. this, that, and here mean that spot.");
+    if (extra.point.x2 != null) lines.push("there is " + extra.point.x2 + ", " + extra.point.y2 + ". from here to there uses those two spots.");
   }
   lines.push(
     "",
@@ -29,8 +35,9 @@ function plannerPrompt(goal, context) {
     '{"say":"short spoken line","actions":[{"op":"click","x":500,"y":400,"label":"Save"}]}',
     "Return only the next action. Jal will look at the screen again after it.",
     "x and y are integers from 0 to 1000. (0,0) is the top-left of the image and (1000,1000) is the bottom-right.",
-    "Allowed op values: point, move, click, double_click, right_click, drag, scroll, type, key, wait, open, say, done, highlight, draw.",
-    "drag, highlight, and draw use x,y,x2,y2. highlight draws a box and draw draws a line. Neither one clicks.",
+    "Allowed op values: point, move, click, double_click, right_click, drag, scroll, type, key, wait, open, say, done, highlight, draw, ellipse, arrow, path, label.",
+    "drag, highlight, draw, ellipse, and arrow use x,y,x2,y2. highlight draws a box, draw draws a line, ellipse draws a circle, and arrow draws an arrow.",
+    "path uses points as pairs of 0–1000 coordinates. label uses x, y, and text. highlight, draw, ellipse, arrow, path, and label never click.",
     "scroll uses dy (negative means down). type uses text. key uses key such as enter or ctrl+a. open uses name or an https URL. wait uses ms, at most 2000.",
     "If the person wants to hear an answer, use say. If they want it written into an app, use type. You can switch on a later look.",
     "Point at a control in the same step as clicking it so the pointer can be seen.",

@@ -2,17 +2,36 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Jal pointer</title>
+  <title>Jal</title>
   <style>
     html, body { margin: 0; background: transparent; overflow: hidden; }
     canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+    #glow { z-index: 0; }
     #marks { z-index: 1; }
     #stage { z-index: 2; }
+    #bubble { z-index: 3; }
+    button.drop {
+      position: fixed;
+      z-index: 4;
+      border: 0;
+      color: #041018;
+      font: 700 13px "Segoe UI", sans-serif;
+      border-radius: 999px;
+      padding: 8px 14px;
+      cursor: pointer;
+    }
+    #allow { background: #b8fff4; }
+    #deny { background: #ffd59a; }
   </style>
 </head>
 <body>
+  <canvas id="glow"></canvas>
   <canvas id="marks"></canvas>
   <canvas id="stage"></canvas>
+  <canvas id="bubble"></canvas>
+  <button id="allow" class="drop" type="button" hidden>Allow</button>
+  <button id="deny" class="drop" type="button" hidden>Deny</button>
+  <script src="bubble.js"></script>
   <script src="vendor/pointer/jal-pointer.js"></script>
   <script src="overlay.js"></script>
 </body>

@@ -7,6 +7,7 @@ const confirmBox = document.getElementById("confirm");
 const confirmText = document.getElementById("confirm-text");
 const provider = document.getElementById("provider");
 const dry = document.getElementById("dry");
+const always = document.getElementById("always");
 const guide = document.getElementById("guide");
 const review = document.getElementById("review");
 const pair = document.getElementById("pair");
@@ -28,11 +29,33 @@ let pcmSink = null;
 let lastUttered = "";
 let sendingAudio = false;
 let pendingClip = null;
+let alwaysOn = false;
+let sherpaPort = 0;
+let sherpaStatus = "off";
+let alwaysSocket = null;
+let alwaysStream = null;
+let alwaysCtx = null;
+let alwaysProc = null;
+let alwaysSource = null;
+let alwaysSink = null;
+let alwaysStarting = false;
+let jalBusy = false;
+let bargeAt = 0;
+const recentVoice = [];
 
 function render(state) {
   if (!state) return;
   provider.value = state.provider;
   dry.checked = Boolean(state.dryRun);
+  if (always) always.checked = state.alwaysOnMic !== false;
+  alwaysOn = state.alwaysOnMic !== false;
+  jalBusy = Boolean(state.speaking || state.busy);
+  const mic = document.getElementById("mic");
+  if (mic) mic.className = alwaysOn ? "mic on" : "mic";
+  const mine = document.getElementById("mine");
+  if (mine && typeof state.onlyMyVoice === "boolean") mine.checked = state.onlyMyVoice;
+  sherpaPort = state.sherpaPort || 0;
+  sherpaStatus = state.sherpaStatus || "off";
   guide.checked = state.mode === "guide";
   review.checked = Boolean(state.confirmAll);
   pair.textContent = "Pairing code " + state.pairingCode + "  ·  ws://127.0.0.1:" + state.port;
@@ -44,6 +67,12 @@ function render(state) {
   if (phase === "idle" && localHear && heardEl.textContent === HINT) {
     heardEl.textContent = HINT + " Jal can act on a phrase before you finish, and a new phrase interrupts.";
   }
+  if (phase === "idle" && alwaysOn && sherpaStatus !== "ready" && state.sherpaDetail) {
+    heardEl.textContent = state.sherpaDetail;
+  } else if (phase === "idle" && alwaysOn && sherpaStatus === "ready" && /^(Hold Talk|Always listening|Downloading|Starting|Preparing)/.test(heardEl.textContent)) {
+    heardEl.textContent = "Always listening on this computer. Say stop or pause while Jal works. Hold Talk still works.";
+  }
+  syncAlways();
 }
 
 function showStatus(outcome) {
@@ -61,7 +90,9 @@ function showStatus(outcome) {
   statusEl.textContent = labels[outcome.status] || outcome.status;
   const plan = outcome.plan || {};
   if (plan.say) planEl.textContent = plan.say;
-  if (plan.lines && plan.lines.length) planEl.textContent = plan.lines.join("  ·  ");
+  if (plan.lines && plan.lines.length) {
+    planEl.textContent = plan.lines.length > 1 ? plan.lines.join("   ") : plan.lines[0];
+  }
   if (plan.note) planEl.textContent = (planEl.textContent ? planEl.textContent + " " : "") + plan.note;
   const risky = plan.risk && plan.risk.risky && outcome.status === "needs_confirmation";
   confirmBox.hidden = !risky;
@@ -92,12 +123,18 @@ async function save() {
   await window.jal.updateSettings({
     provider: provider.value,
     dryRun: dry.checked,
+    alwaysOnMic: Boolean(always && always.checked),
+    onlyMyVoice: Boolean(document.getElementById("mine") && document.getElementById("mine").checked),
+    onboarded: true,
     mode: guide.checked ? "guide" : "act",
     confirmAll: review.checked,
   });
 }
 provider.addEventListener("change", save);
 dry.addEventListener("change", save);
+if (always) always.addEventListener("change", save);
+const mineBox = document.getElementById("mine");
+if (mineBox) mineBox.addEventListener("change", save);
 guide.addEventListener("change", save);
 review.addEventListener("change", save);
 
@@ -245,6 +282,7 @@ async function finishPcm(cancel, id, started) {
 
 async function startTalk(viaShortcut) {
   if (phase !== "idle") return;
+  stopAlways();
   const id = session + 1;
   session = id;
   lastUttered = "";
@@ -254,7 +292,7 @@ async function startTalk(viaShortcut) {
   heardEl.textContent = viaShortcut ? "Listening… press the shortcut again to send." : "Listening… release to send.";
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   } catch (err) {
     if (id !== session) return;
     phase = "idle";
@@ -415,9 +453,157 @@ talk.addEventListener("blur", function () {
   finishTalk(false);
 });
 
+function stopAlways() {
+  alwaysStarting = false;
+  if (alwaysSocket) {
+    try { if (alwaysSocket.readyState === 1) alwaysSocket.send("Done"); } catch (err) { /* the socket is already closed */ }
+    try { alwaysSocket.close(); } catch (err) { /* already closed */ }
+    alwaysSocket = null;
+  }
+  if (alwaysProc) { try { alwaysProc.disconnect(); } catch (err) { /* already disconnected */ } alwaysProc = null; }
+  if (alwaysSource) { try { alwaysSource.disconnect(); } catch (err) { /* already disconnected */ } alwaysSource = null; }
+  if (alwaysSink) { try { alwaysSink.disconnect(); } catch (err) { /* already disconnected */ } alwaysSink = null; }
+  if (alwaysCtx) { alwaysCtx.close(); alwaysCtx = null; }
+  if (alwaysStream) {
+    alwaysStream.getTracks().forEach(function (track) { track.stop(); });
+    alwaysStream = null;
+  }
+}
+
+async function startAlways() {
+  if (alwaysSocket || alwaysStarting || phase !== "idle" || !alwaysOn || !sherpaPort || sherpaStatus !== "ready") return;
+  alwaysStarting = true;
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (err) {
+    alwaysStarting = false;
+    if (phase === "idle") heardEl.textContent = micMessage(err);
+    return;
+  }
+  if (phase !== "idle" || !alwaysOn || !alwaysStarting) {
+    stream.getTracks().forEach(function (track) { track.stop(); });
+    alwaysStarting = false;
+    return;
+  }
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx || !window.JalLive) {
+    stream.getTracks().forEach(function (track) { track.stop(); });
+    alwaysStarting = false;
+    return;
+  }
+  alwaysStream = stream;
+  try {
+    alwaysCtx = new AudioCtx({ sampleRate: 16000 });
+  } catch (err) {
+    alwaysCtx = new AudioCtx();
+  }
+  const socket = new WebSocket("ws://127.0.0.1:" + sherpaPort);
+  alwaysSocket = socket;
+  socket.onmessage = function (event) {
+    if (typeof event.data !== "string") return;
+    window.jal.partial({ text: event.data, samples: recentVoice.slice(-16000) });
+  };
+  socket.onclose = function () {
+    if (alwaysSocket !== socket) return;
+    stopAlways();
+    if (alwaysOn && phase === "idle") setTimeout(syncAlways, 600);
+  };
+  const rate = alwaysCtx.sampleRate || 16000;
+  alwaysSource = alwaysCtx.createMediaStreamSource(stream);
+  alwaysProc = alwaysCtx.createScriptProcessor(4096, 1, 1);
+  alwaysSink = alwaysCtx.createGain();
+  alwaysSink.gain.value = 0;
+  alwaysProc.onaudioprocess = function (event) {
+    const channel = event.inputBuffer.getChannelData(0);
+    const samples = window.JalLive.resampleLinear(channel, rate, 16000);
+    for (let i = 0; i < samples.length; i += 1) recentVoice.push(samples[i]);
+    while (recentVoice.length > 16000) recentVoice.shift();
+    let sum = 0;
+    for (let i = 0; i < samples.length; i += 1) sum += samples[i] * samples[i];
+    const rms = Math.sqrt(sum / Math.max(1, samples.length));
+    if (jalBusy && rms >= 0.045 && Date.now() - bargeAt > 500) {
+      bargeAt = Date.now();
+      window.jal.barge();
+    }
+    if (!alwaysSocket || alwaysSocket.readyState !== 1 || phase !== "idle") return;
+    alwaysSocket.send(window.JalLive.pcmBytes(samples));
+  };
+  alwaysSource.connect(alwaysProc);
+  alwaysProc.connect(alwaysSink);
+  alwaysSink.connect(alwaysCtx.destination);
+  alwaysStarting = false;
+}
+
+function syncAlways() {
+  if (phase !== "idle" || !alwaysOn) {
+    if (alwaysSocket || alwaysStream) stopAlways();
+    return;
+  }
+  if (sherpaStatus === "ready" && sherpaPort && !alwaysSocket && !alwaysStarting) startAlways();
+}
+
+window.jal.on("chime", function () {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const ctx = alwaysCtx || (Ctx ? new Ctx() : null);
+  if (!ctx) return;
+  const tone = ctx.createOscillator();
+  const gain = ctx.createGain();
+  tone.frequency.value = 660;
+  gain.gain.setValueAtTime(0.04, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.16);
+  tone.connect(gain);
+  gain.connect(ctx.destination);
+  tone.start();
+  tone.stop(ctx.currentTime + 0.18);
+});
+
+const enroll = document.getElementById("enroll");
+if (enroll) enroll.addEventListener("click", async function () {
+  heardEl.textContent = "Read five short lines. Jal keeps this voice on this computer.";
+  const phrases = ["Hey Jal", "open notes", "what's this", "scroll down", "stop"];
+  const clips = [];
+  for (let i = 0; i < phrases.length; i += 1) {
+    heardEl.textContent = "Say: " + phrases[i];
+    const clip = await recordEnrollment();
+    if (clip) clips.push(clip);
+  }
+  if (clips.length >= 3) {
+    await window.jal.enrollVoice(clips);
+    heardEl.textContent = "Jal will answer this voice.";
+  }
+});
+const forget = document.getElementById("forget");
+if (forget) forget.addEventListener("click", function () { window.jal.forgetVoice(); });
+
+function recordEnrollment() {
+  return new Promise(function (resolve) {
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then(function (stream) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new Ctx({ sampleRate: 16000 });
+      const source = ctx.createMediaStreamSource(stream);
+      const proc = ctx.createScriptProcessor(4096, 1, 1);
+      const samples = [];
+      proc.onaudioprocess = function (event) {
+        samples.push.apply(samples, event.inputBuffer.getChannelData(0));
+      };
+      source.connect(proc);
+      proc.connect(ctx.destination);
+      setTimeout(function () {
+        proc.disconnect();
+        source.disconnect();
+        stream.getTracks().forEach(function (track) { track.stop(); });
+        ctx.close();
+        resolve(Array.from(samples).slice(0, 16000));
+      }, 1600);
+    }).catch(function () { resolve(null); });
+  });
+}
+
 window.jal.on("talk-toggle", toggleTalk);
 window.jal.on("talk-cancel", function () {
   holding = false;
   finishTalk(true);
 });
 window.jal.state().then(render);
+setInterval(syncAlways, 500);

@@ -34,6 +34,9 @@ function startBridge(options) {
     host: opts.host || "127.0.0.1",
     port: opts.port || 0,
   });
+  wss.on("error", function (err) {
+    if (typeof opts.onError === "function") opts.onError(err);
+  });
   wss.on("connection", function (socket, request) {
     const origin = request.headers.origin || "";
     if (!isAllowedOrigin(origin)) {
@@ -82,9 +85,18 @@ function startBridge(options) {
 }
 
 function listen(wss) {
-  return new Promise(function (resolve) {
-    if (wss.address()) resolve(wss.address());
-    else wss.on("listening", function () { resolve(wss.address()); });
+  return new Promise(function (resolve, reject) {
+    const fail = function (err) {
+      wss.removeListener("listening", ok);
+      reject(err);
+    };
+    function ok() {
+      wss.removeListener("error", fail);
+      resolve(wss.address());
+    }
+    wss.once("error", fail);
+    if (wss.address()) ok();
+    else wss.once("listening", ok);
   });
 }
 

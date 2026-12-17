@@ -4,9 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-const { app, BrowserWindow, globalShortcut, ipcMain, screen, desktopCapturer, systemPreferences, shell, session } = require("electron");
+const { app, BrowserWindow, globalShortcut, ipcMain, screen, desktopCapturer, nativeImage, systemPreferences, shell, session } = require("electron");
 const crypto = require("crypto");
 const fs = require("fs");
+const net = require("net");
 const path = require("path");
 const { loadConfig, publicConfig, configDir } = require("./config");
 const { runSession } = require("./session");
@@ -15,14 +16,26 @@ const { PlatformExecutor } = require("./executor");
 const { startBridge, listen, pairingCode } = require("./bridge");
 const { transcribe, audioMime, speechRoute } = require("./speech");
 const { registerAppShortcuts, ACCELERATORS } = require("./shortcuts");
-const { speak, resetSpeech } = require("./voice");
+const { speak, resetSpeech, isSpeaking } = require("./voice");
 const {
   probeHardware,
   planLocal,
   createFrameRing,
   framesForModel,
-  mouseShouldStop,
+  activeEngine,
+  deliberateMouseMove,
+  ollamaChat,
+  ollamaOrigin,
 } = require("./hardware");
+const { intentPrompt, acceptModelText } = require("./intent");
+const { nextCaptureDelay } = require("./capture-pace");
+const { voiceCommand, applyHeard, createPartialState } = require("./voice-control");
+const { prepareSpeechPack, startSherpaServer, noteSherpa } = require("./sherpa");
+const { hearPhrase, SESSION_MS } = require("./attention");
+const { decideSpeaker, voiceprint, loadProfile, saveProfile, deleteProfile, enrollPrints } = require("./speaker");
+const { normPoint, resolvePointing, cropRect, rememberStill } = require("./pointing");
+const { claimInstance, describeListenError } = require("./instance");
+const { captureLayout } = require("./grounding");
 
 let cfg = loadConfig();
 let code = pairingCode();
@@ -45,8 +58,35 @@ let ownMoveUntil = 0;
 let mouseAnchor = null;
 let mouseTimer = null;
 let watchTimer = null;
+let watching = false;
+let capturing = false;
+let captureDelay = 100;
+let lastWatchHash = "";
 let showMarks = false;
-const frameRing = createFrameRing(4);
+let paused = false;
+let partialState = createPartialState();
+let sherpaNote = null;
+let sherpaChild = null;
+let sherpaPort = 0;
+let sherpaStatus = "off";
+let sherpaDetail = "";
+let sherpaStarting = null;
+let held = false;
+let holdController = new AbortController();
+let attentionSession = { until: 0 };
+let voiceProfile = null;
+let lastGoal = "";
+let activeGoal = "";
+let lastMouse = null;
+let pointMemory = null;
+let lastCursorPoint = null;
+let bubbleText = "";
+let bubblePartial = "";
+let bubbleBox = null;
+let cursorTimer = null;
+let awakeChimed = false;
+const frameRing = createFrameRing(12);
+const instanceLock = claimInstance(app);
 
 function renderer(file) {
   return path.join(__dirname, "../renderer", file);
@@ -73,12 +113,31 @@ function allowMicrophone(ses) {
   });
 }
 
+function speechState() {
+  const engine = activeEngine(cfg, hardware);
+  return {
+    sherpaPort: sherpaPort,
+    sherpaStatus: sherpaStatus,
+    sherpaDetail: sherpaDetail,
+    speaking: isSpeaking(),
+    busy: busy,
+    held: held,
+    awake: attentionSession.until > Date.now(),
+    enrolled: Boolean(voiceProfile),
+    needsOnboarding: !cfg.onboarded,
+    activeProvider: engine.provider,
+    activeModel: engine.model,
+    activeFallback: engine.fallback,
+    stopKey: "Ctrl+Shift+Q",
+  };
+}
+
 function publicState() {
-  return Object.assign(publicConfig(cfg), { pairingCode: code, hardware: hardware, permissions: macPermissions() });
+  return Object.assign(publicConfig(cfg), { pairingCode: code, hardware: hardware, permissions: macPermissions() }, speechState());
 }
 
 function broadcastState() {
-  send(bar, "state", Object.assign(publicConfig(cfg), { pairingCode: code, hardware: hardware }));
+  send(bar, "state", Object.assign(publicConfig(cfg), { pairingCode: code, hardware: hardware }, speechState()));
 }
 
 function delay(ms) {
@@ -110,13 +169,9 @@ function say(text) {
 
 async function captureScreen() {
   const display = screen.getPrimaryDisplay();
-  const ratio = display.size.height / Math.max(1, display.size.width);
-  let thumbW = 1280;
-  let thumbH = Math.max(1, Math.round(thumbW * ratio));
-  if (thumbH > 1280) {
-    thumbH = 1280;
-    thumbW = Math.max(1, Math.round(thumbH / ratio));
-  }
+  const layout = captureLayout(display.size.width, display.size.height);
+  const thumbW = layout.thumbW;
+  const thumbH = layout.thumbH;
   const sources = await desktopCapturer.getSources({
     types: ["screen"],
     thumbnailSize: { width: thumbW, height: thumbH },
@@ -133,25 +188,49 @@ async function captureScreen() {
     originY: display.bounds.y,
     jpegBase64: jpeg.length ? jpeg.toString("base64") : "",
     fingerprint: jpeg.length ? crypto.createHash("sha256").update(jpeg).digest("hex") : "",
+    at: Date.now(),
   };
 }
 
 function stopWatch() {
-  if (watchTimer) clearInterval(watchTimer);
+  watching = false;
+  if (watchTimer) clearTimeout(watchTimer);
   watchTimer = null;
 }
 
+function scheduleWatch() {
+  if (!watching) return;
+  if (watchTimer) clearTimeout(watchTimer);
+  watchTimer = setTimeout(watchOnce, captureDelay);
+}
+
 async function watchOnce() {
-  if (!parked) return;
+  if (!watching) return;
+  if (capturing || !parked) {
+    scheduleWatch();
+    return;
+  }
+  capturing = true;
   try {
-    frameRing.push(await captureScreen());
-  } catch (err) { /* the next tick tries again */ }
+    const shot = await captureScreen();
+    const same = Boolean(shot.fingerprint && shot.fingerprint === lastWatchHash);
+    if (shot.fingerprint) lastWatchHash = shot.fingerprint;
+    captureDelay = nextCaptureDelay(same, captureDelay);
+    frameRing.push(shot);
+  } catch (err) {
+    captureDelay = 800;
+  } finally {
+    capturing = false;
+  }
   if (showMarks && overlay && !overlay.isDestroyed()) overlay.showInactive();
+  scheduleWatch();
 }
 
 function startWatch() {
   stopWatch();
-  watchTimer = setInterval(watchOnce, 500);
+  watching = true;
+  captureDelay = 100;
+  scheduleWatch();
 }
 
 function stopMouseGuard() {
@@ -161,25 +240,46 @@ function stopMouseGuard() {
 
 function startMouseGuard(signal) {
   stopMouseGuard();
-  try { mouseAnchor = screen.getCursorScreenPoint(); } catch (err) { mouseAnchor = null; }
+  lastMouse = null;
+  try {
+    const cursor = screen.getCursorScreenPoint();
+    lastMouse = { x: cursor.x, y: cursor.y, at: Date.now() };
+  } catch (err) { lastMouse = null; }
   mouseTimer = setInterval(function () {
-    if (signal.aborted || !mouseAnchor) return;
+    if (signal.aborted) return;
     let current;
     try { current = screen.getCursorScreenPoint(); } catch (err) { return; }
-    if (mouseShouldStop(mouseAnchor, current, ownMoveUntil, Date.now(), 24)) {
-      stopAll("Stopped because the mouse moved.");
+    const now = Date.now();
+    const sample = { x: current.x, y: current.y, at: now };
+    if (deliberateMouseMove(lastMouse, sample, ownMoveUntil, now, 24, 150)) {
+      stopAll("Stopped because the mouse moved. Say continue to go on.");
+      return;
     }
-  }, 100);
+    lastMouse = sample;
+  }, 50);
 }
 
 async function captureForTask() {
-  parkChrome();
-  await delay(80);
-  const fresh = await captureScreen();
-  frameRing.push(fresh);
-  fresh.frames = framesForModel(frameRing.all());
-  if (showMarks && overlay && !overlay.isDestroyed()) overlay.showInactive();
-  return fresh;
+  capturing = true;
+  try {
+    parkChrome();
+    await delay(80);
+    const fresh = await captureScreen();
+    const same = Boolean(fresh.fingerprint && fresh.fingerprint === lastWatchHash);
+    if (fresh.fingerprint) lastWatchHash = fresh.fingerprint;
+    captureDelay = nextCaptureDelay(same, captureDelay);
+    frameRing.push(fresh);
+    fresh.frames = framesForModel(frameRing.all());
+    const pointed = resolvePointing(activeGoal, pointMemory && pointMemory.here, pointMemory && pointMemory.there);
+    if (pointed.used) {
+      fresh.point = pointed.point;
+      fresh.crop = cropShot(fresh, pointed.point);
+    }
+    if (showMarks && overlay && !overlay.isDestroyed()) overlay.showInactive();
+    return fresh;
+  } finally {
+    capturing = false;
+  }
 }
 
 async function ensureHardware() {
@@ -285,7 +385,7 @@ function saveSettings() {
   if (fs.existsSync(file)) {
     try { current = JSON.parse(fs.readFileSync(file, "utf8")); } catch (err) { current = {}; }
   }
-  ["provider", "dryRun", "mode", "confirmAll", "geminiModel", "groqModel", "ollamaBase", "ollamaModel", "lmstudioBase", "lmstudioModel", "openaiBase", "openaiModel", "tts"].forEach(function (key) {
+  ["provider", "dryRun", "alwaysOnMic", "onlyMyVoice", "onboarded", "mode", "confirmAll", "geminiModel", "groqModel", "ollamaBase", "ollamaModel", "lmstudioBase", "lmstudioModel", "openaiBase", "openaiModel", "tts"].forEach(function (key) {
     current[key] = key === "geminiModel" && !cfg.geminiModelPin ? "auto" : cfg[key];
   });
   fs.writeFileSync(file, JSON.stringify(current, null, 2));
@@ -293,6 +393,7 @@ function saveSettings() {
 
 function stopAll(message) {
   followUp = null;
+  paused = false;
   showMarks = false;
   if (controller) controller.abort();
   if (pendingConfirm) {
@@ -309,10 +410,28 @@ function stopAll(message) {
 function queueUtterance(text) {
   const goal = String(text || "").trim();
   if (!goal) return;
-  if (/^(stop|cancel|never mind|nevermind)$/i.test(goal)) {
+  const command = voiceCommand(goal);
+  if (command === "stop") {
     stopAll("Stopped.");
     return;
   }
+  if (command === "pause") {
+    paused = true;
+    say("Paused.");
+    send(bar, "status", { status: "acting", plan: { say: "Paused.", lines: ["Paused."], risk: { risky: false, reasons: [] } } });
+    return;
+  }
+  if (command === "resume") {
+    paused = false;
+    releaseHold();
+    if (!busy && lastGoal) {
+      handleGoal(lastGoal, { follow: true });
+      return;
+    }
+    say("Continuing.");
+    return;
+  }
+  paused = false;
   if (busy && controller) {
     followUp = goal;
     controller.abort();
@@ -362,6 +481,10 @@ function waitForConfirm(outcome) {
 async function handleGoal(goal, extra) {
   const opts = extra || {};
   if (!opts.follow) followUp = null;
+  paused = false;
+  releaseHold();
+  activeGoal = goal;
+  lastGoal = goal;
   const mine = ++taskGeneration;
   if (controller) controller.abort();
   if (pendingConfirm) {
@@ -385,14 +508,55 @@ async function handleGoal(goal, extra) {
       dryRun: dryRun,
       mode: mode,
       confirmAll: cfg.confirmAll,
+      isPaused: function () { return paused; },
+      isHeld: function () { return held; },
+      holdSignal: function () { return holdController.signal; },
       signal: signal,
       screen: opts.screen,
       capture: opts.screen ? null : captureForTask,
       executor: new PlatformExecutor({
         platform: process.platform,
         scaleFactor: function () { return displayScale; },
+        origin: function () { return displayOrigin; },
       }),
       model: {
+        intend: async function (input) {
+          const prompt = intentPrompt(input.goal);
+          const hw = await ensureHardware();
+          if (hw && hw.plan) {
+            try {
+              const text = await ollamaChat(
+                ollamaOrigin(cfg.ollamaBase),
+                hw.plan,
+                "Respond in text.\n" + prompt,
+                [],
+                fetch,
+                input.signal || signal
+              );
+              const accepted = acceptModelText(text, input.goal);
+              if (accepted) return accepted;
+            } catch (err) {
+              if (signal.aborted || (input.signal && input.signal.aborted) || (err && err.name === "AbortError")) throw err;
+            }
+          }
+          if (cfg.keys && cfg.keys.gemini) {
+            try {
+              const modelCfg = Object.assign({}, cfg);
+              if (hw && hw.plan) modelCfg.ollamaModel = hw.plan;
+              const text = await planWithProvider(modelCfg, {
+                goal: input.goal,
+                prompt: prompt,
+                jpegBase64: "",
+                history: [],
+                raw: true,
+              });
+              return acceptModelText(text, input.goal);
+            } catch (err) {
+              if (signal.aborted || (err && err.name === "AbortError")) throw err;
+            }
+          }
+          return null;
+        },
         plan: async function (input) {
           const shot = input.screen || {};
           const hw = await ensureHardware();
@@ -402,15 +566,18 @@ async function handleGoal(goal, extra) {
                 goal: input.goal,
                 history: input.history || [],
                 unchanged: Boolean(input.unchanged),
-                signal: signal,
+                signal: input.signal || signal,
+                point: input.point || shot.point || null,
                 screen: shot,
               });
             } catch (err) {
-              if (signal.aborted || err.name === "AbortError") throw err;
+              if (signal.aborted || (input.signal && input.signal.aborted) || err.name === "AbortError") throw err;
               if (!(cfg.keys && cfg.keys.gemini)) throw err;
             }
           }
-          return planWithProvider(cfg, {
+          const modelCfg = Object.assign({}, cfg);
+          if (hw && hw.plan) modelCfg.ollamaModel = hw.plan;
+          return planWithProvider(modelCfg, {
             goal: input.goal,
             jpegBase64: shot.jpegBase64 || (shot.frames && shot.frames[shot.frames.length - 1]) || "",
             history: input.history || [],
@@ -420,18 +587,20 @@ async function handleGoal(goal, extra) {
       },
       onAction: async function (action) {
         if (action.op === "say") say(action.text);
-        if (action.op === "highlight" || action.op === "draw") {
+        const marks = { highlight: "box", ellipse: "ellipse", arrow: "arrow", draw: "line", path: "path", label: "label" };
+        if (marks[action.op]) {
           showMarks = true;
           if (overlay && !overlay.isDestroyed()) {
             overlay.showInactive();
             send(overlay, "pointer", {
               type: "mark",
-              shape: action.op === "draw" ? "line" : "box",
+              shape: marks[action.op],
               x: action.px,
               y: action.py,
               x2: action.px2,
               y2: action.py2,
-              label: action.label || "",
+              points: action.points || [],
+              label: action.label || action.text || "",
             });
           }
           return;
@@ -466,7 +635,16 @@ async function handleGoal(goal, extra) {
         return allowed;
       },
       onProgress: function (update) {
-        if (mine === taskGeneration) send(bar, "status", update);
+        if (mine !== taskGeneration) return;
+        send(bar, "status", update);
+        const lines = update && update.plan && update.plan.lines;
+        if (lines && lines.length) {
+          bubbleText = lines.join("\n");
+          if (overlay && !overlay.isDestroyed()) {
+            overlay.showInactive();
+            sendBubble();
+          }
+        }
       },
     });
     if (mine !== taskGeneration || signal.aborted) return outcome;
@@ -510,7 +688,47 @@ function registerShortcuts() {
   return failed;
 }
 
+function watchCursor() {
+  if (cursorTimer) clearInterval(cursorTimer);
+  cursorTimer = setInterval(function () {
+    if (!overlay || overlay.isDestroyed()) return;
+    let cursor;
+    let display;
+    try {
+      cursor = screen.getCursorScreenPoint();
+      display = screen.getPrimaryDisplay();
+    } catch (err) {
+      return;
+    }
+    const local = { x: cursor.x - display.bounds.x, y: cursor.y - display.bounds.y };
+    send(overlay, "cursor", { x: local.x, y: local.y, screenW: display.size.width, screenH: display.size.height, level: 0 });
+    const point = normPoint(cursor, {
+      width: display.size.width,
+      height: display.size.height,
+      originX: display.bounds.x,
+      originY: display.bounds.y,
+    });
+    if (point) {
+      const moved = lastCursorPoint ? Math.hypot(point.x - lastCursorPoint.x, point.y - lastCursorPoint.y) : 99;
+      pointMemory = rememberStill(pointMemory, point, Date.now(), moved);
+      lastCursorPoint = point;
+    }
+    if (bubbleBox && local.x >= bubbleBox.x && local.y >= bubbleBox.y && local.x <= bubbleBox.x + bubbleBox.w && local.y <= bubbleBox.y + bubbleBox.h) {
+      overlay.setIgnoreMouseEvents(false);
+    } else {
+      overlay.setIgnoreMouseEvents(true, { forward: true });
+    }
+  }, 32);
+}
+
+if (instanceLock.ok) app.on("second-instance", function () { showBar(); });
+
 app.whenReady().then(async function () {
+  if (!instanceLock.ok) {
+    app.quit();
+    return;
+  }
+  try { voiceProfile = loadProfile(configDir()); } catch (err) { voiceProfile = null; }
   allowMicrophone(session.defaultSession);
   createOverlay();
   createBar();
@@ -538,9 +756,29 @@ app.whenReady().then(async function () {
       }
     },
   });
-  await listen(bridge);
+  try {
+    await listen(bridge);
+  } catch (err) {
+    console.error(describeListenError(err));
+    send(bar, "status", {
+      status: "error",
+      plan: { say: describeListenError(err), lines: [], risk: { risky: false, reasons: [] } },
+    });
+  }
+  watchCursor();
   broadcastState();
   ensureHardware();
+  if (cfg.alwaysOnMic) ensureSherpa();
+  if (failedShortcuts.indexOf(ACCELERATORS.stop) !== -1 && bar) {
+    const stopNote = function () {
+      send(bar, "status", {
+        status: "error",
+        plan: { say: "Ctrl+Shift+Esc is reserved. Ctrl+Shift+Q stops Jal. You can also say stop.", lines: [], risk: { risky: false, reasons: [] } },
+      });
+    };
+    if (bar.webContents.isLoading()) bar.webContents.once("did-finish-load", stopNote);
+    else stopNote();
+  }
   if (failedShortcuts.indexOf(ACCELERATORS.openTalk) !== -1 && bar) {
     const note = function () {
       send(bar, "status", {
@@ -553,8 +791,239 @@ app.whenReady().then(async function () {
   }
 });
 
+function stopSherpa() {
+  sherpaPort = 0;
+  sherpaStatus = cfg.alwaysOnMic ? sherpaStatus : "off";
+  if (!cfg.alwaysOnMic) sherpaDetail = "";
+  if (sherpaChild) {
+    try { sherpaChild.kill(); } catch (err) { /* already gone */ }
+    sherpaChild = null;
+  }
+}
+
+function waitForPort(port, timeout) {
+  const started = Date.now();
+  return new Promise(function (resolve, reject) {
+    function attempt() {
+      const socket = net.connect({ port: port, host: "127.0.0.1" });
+      const finish = function (ok) {
+        socket.removeAllListeners();
+        socket.destroy();
+        if (ok) resolve();
+        else if (Date.now() - started > timeout) reject(new Error("Local speech recognition did not open its port."));
+        else setTimeout(attempt, 300);
+      };
+      socket.on("connect", function () { finish(true); });
+      socket.on("error", function () { finish(false); });
+    }
+    attempt();
+  });
+}
+
+async function ensureSherpa() {
+  if (sherpaChild && sherpaPort) return;
+  if (sherpaStarting) return sherpaStarting;
+  sherpaStarting = (async function () {
+    sherpaStatus = "downloading";
+    sherpaDetail = "Downloading on-device speech recognition. It stays on this computer.";
+    broadcastState();
+    try {
+      const pack = await prepareSpeechPack(configDir(), process.platform);
+      sherpaStatus = "starting";
+      sherpaDetail = "Starting on-device speech recognition on the CPU.";
+      broadcastState();
+      const port = await new Promise(function (resolve, reject) {
+        const probe = net.createServer();
+        probe.listen(0, "127.0.0.1", function () {
+          const chosen = probe.address().port;
+          probe.close(function () { resolve(chosen); });
+        });
+        probe.on("error", reject);
+      });
+      const child = startSherpaServer(pack, port);
+      sherpaChild = child;
+      let stderr = "";
+      if (child.stderr) {
+        child.stderr.on("data", function (chunk) {
+          stderr = (stderr + chunk.toString()).slice(-500);
+        });
+      }
+      child.on("exit", function () {
+        if (sherpaChild === child) {
+          sherpaChild = null;
+          sherpaPort = 0;
+          if (cfg.alwaysOnMic && sherpaStatus === "ready") {
+            sherpaStatus = "error";
+            sherpaDetail = "On-device speech recognition stopped.";
+            broadcastState();
+          }
+        }
+      });
+      await waitForPort(port, 90000);
+      if (!cfg.alwaysOnMic) {
+        stopSherpa();
+        return;
+      }
+      sherpaPort = port;
+      sherpaStatus = "ready";
+      sherpaDetail = "";
+    } catch (err) {
+      stopSherpa();
+      sherpaStatus = "error";
+      sherpaDetail = err.message || "Local speech recognition did not start.";
+    }
+    broadcastState();
+  })();
+  try {
+    await sherpaStarting;
+  } finally {
+    sherpaStarting = null;
+  }
+}
+
+function cropShot(shot, point) {
+  if (!shot || !shot.jpegBase64 || !point) return "";
+  try {
+    const image = nativeImage.createFromBuffer(Buffer.from(shot.jpegBase64, "base64"));
+    const size = image.getSize();
+    const rect = cropRect(point, size.width, size.height, Math.max(32, Math.round(size.width * 0.28)));
+    if (rect.width < 8 || rect.height < 8) return "";
+    return image.crop(rect).toJPEG(70).toString("base64");
+  } catch (err) {
+    return "";
+  }
+}
+
+function releaseHold() {
+  held = false;
+  holdController = new AbortController();
+}
+
+function bargeIn() {
+  held = true;
+  resetSpeech();
+  try { holdController.abort(); } catch (err) { /* already aborted */ }
+  sendBubble();
+}
+
+function sendBubble() {
+  const awake = attentionSession.until > Date.now();
+  send(overlay, "bubble", {
+    status: held ? "listening" : busy ? (isSpeaking() ? "speaking" : "acting") : awake ? "listening" : "idle",
+    text: bubbleText,
+    partial: bubblePartial,
+    prompt: voiceProfile ? "" : "Say Hey Jal",
+    confirm: Boolean(pendingConfirm),
+    enrolled: Boolean(voiceProfile),
+  });
+}
+
+function ownerAllows(samples) {
+  if (!voiceProfile || cfg.onlyMyVoice === false) return true;
+  if (!samples || !samples.length) return false;
+  const print = voiceprint(samples, 16000);
+  return decideSpeaker({
+    enrolled: true,
+    onlyMine: true,
+    print: print,
+    embedding: voiceProfile.embedding,
+  }).allow;
+}
+
+function handleIncomingSpeech(raw) {
+  const payload = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : { text: raw };
+  const transcript = payload.text != null ? payload.text : raw;
+  const samples = payload.samples;
+  if (voiceProfile && samples && samples.length && !ownerAllows(samples)) {
+    return { action: "ignore", reason: "other-voice" };
+  }
+  const noted = noteSherpa(sherpaNote, transcript);
+  if (!noted.text && !noted.final) {
+    sherpaNote = noted.state;
+    bubblePartial = "";
+    return { action: "wait" };
+  }
+  const now = Date.now();
+  const early = hearPhrase(attentionSession, noted.text, now, SESSION_MS);
+  if (early.action === "wake") {
+    attentionSession = early.session;
+    if (!awakeChimed) {
+      awakeChimed = true;
+      send(bar, "chime", {});
+    }
+    bubbleText = "Listening";
+    sendBubble();
+    return { action: "wake" };
+  }
+  awakeChimed = false;
+  const heard = applyHeard(noted.state, partialState, noted.text, noted.final || early.action === "stop", now);
+  sherpaNote = heard.note;
+  partialState = heard.partial;
+  bubblePartial = heard.action === "wait" ? noted.text : "";
+  if (heard.action === "wait" && early.action !== "stop" && early.action !== "pause") {
+    sendBubble();
+    return { action: "wait" };
+  }
+  const phrase = hearPhrase(attentionSession, heard.text || noted.text, now, SESSION_MS);
+  if (phrase.action === "ignore") return { action: "ignore" };
+  attentionSession = phrase.session;
+  bubbleText = phrase.text || bubbleText;
+  if (phrase.action === "stop" || phrase.action === "bye") {
+    attentionSession = { until: 0 };
+    stopAll(phrase.action === "bye" ? "Bye." : "Stopped.");
+    return { action: "stop" };
+  }
+  if (phrase.action === "pause") {
+    paused = true;
+    bargeIn();
+    say("Paused.");
+    return { action: "pause" };
+  }
+  if (phrase.action === "resume") {
+    releaseHold();
+    paused = false;
+    if (!busy && lastGoal) handleGoal(lastGoal, { follow: true });
+    else say("Continuing.");
+    return { action: "resume" };
+  }
+  if (phrase.action === "question" && busy) {
+    bargeIn();
+    answerAside(phrase.text);
+    return { action: "question" };
+  }
+  if (phrase.action === "command" || phrase.action === "question") {
+    if (busy || isSpeaking()) bargeIn();
+    queueUtterance(phrase.text);
+    return { action: phrase.action };
+  }
+  return { action: "wait" };
+}
+
+async function answerAside(text) {
+  const hw = await ensureHardware();
+  const question = "The person asked this during a task, and the task is still: " + (activeGoal || lastGoal || "the current task") + ". Question: " + text + ". Answer in one spoken sentence. Use say and done. Do not click.";
+  try {
+    let plan = null;
+    if (hw && hw.plan) {
+      plan = await planLocal(cfg, hw, { goal: question, history: [], screen: {} });
+    } else if (cfg.keys && cfg.keys.gemini) {
+      const raw = await planWithProvider(cfg, { goal: question, jpegBase64: "", history: [] });
+      plan = raw;
+    }
+    const line = (plan && plan.say) || "I'm still on it.";
+    say(line);
+    bubbleText = line;
+  } catch (err) {
+    say("I'm still on it.");
+  } finally {
+    releaseHold();
+    sendBubble();
+  }
+}
+
 app.on("will-quit", function () {
   globalShortcut.unregisterAll();
+  stopSherpa();
   if (bridge) bridge.close();
 });
 
@@ -586,6 +1055,35 @@ ipcMain.handle("utter", function (_event, text) {
   return { ok: true };
 });
 
+ipcMain.handle("partial", function (_event, text) {
+  return handleIncomingSpeech(text);
+});
+
+ipcMain.handle("barge", function () {
+  bargeIn();
+  return { ok: true };
+});
+
+ipcMain.on("bubble-box", function (_event, box) {
+  bubbleBox = box;
+});
+
+ipcMain.handle("enroll-voice", function (_event, clips) {
+  const prints = (clips || []).map(function (clip) { return voiceprint(clip, 16000); });
+  const embedding = enrollPrints(prints);
+  voiceProfile = saveProfile(configDir(), embedding);
+  cfg.onlyMyVoice = true;
+  broadcastState();
+  return { ok: true };
+});
+
+ipcMain.handle("forget-voice", function () {
+  deleteProfile(configDir());
+  voiceProfile = null;
+  broadcastState();
+  return { ok: true };
+});
+
 ipcMain.handle("transcribe", async function (_event, bytes, mime) {
   const data = Buffer.from(bytes);
   const hw = await ensureHardware();
@@ -601,22 +1099,35 @@ ipcMain.handle("transcribe", async function (_event, bytes, mime) {
 
 ipcMain.handle("settings", function (_event, patch) {
   const next = patch || {};
-  if (next.provider) cfg.provider = next.provider;
+  const providers = { gemini: 1, groq: 1, ollama: 1, lmstudio: 1, openai: 1, mock: 1 };
+  if (next.provider && providers[next.provider]) cfg.provider = next.provider;
   if (typeof next.dryRun === "boolean") cfg.dryRun = next.dryRun;
   if (next.mode === "guide" || next.mode === "act") cfg.mode = next.mode;
   if (typeof next.confirmAll === "boolean") cfg.confirmAll = next.confirmAll;
+  if (typeof next.alwaysOnMic === "boolean") cfg.alwaysOnMic = next.alwaysOnMic;
+  if (typeof next.onlyMyVoice === "boolean") cfg.onlyMyVoice = next.onlyMyVoice;
+  if (next.onboarded === true) cfg.onboarded = true;
   if (typeof next.geminiModel === "string" && next.geminiModel.trim()) {
     const model = next.geminiModel.trim();
     cfg.geminiModel = model === "auto" || model === "gemini-2.0-flash" ? "auto" : model;
     cfg.geminiModelPin = cfg.geminiModel !== "auto";
     cfg.geminiResolved = cfg.geminiModelPin ? cfg.geminiModel : "";
   }
-  ["groqModel", "ollamaModel", "lmstudioModel", "openaiModel", "ollamaBase", "lmstudioBase", "openaiBase"].forEach(function (key) {
-    if (typeof next[key] === "string" && next[key].trim()) cfg[key] = next[key].trim();
+  ["groqModel", "ollamaModel", "lmstudioModel", "openaiModel"].forEach(function (key) {
+    if (typeof next[key] === "string" && /^[A-Za-z0-9_.:-]{1,80}$/.test(next[key].trim())) cfg[key] = next[key].trim();
+  });
+  ["ollamaBase", "lmstudioBase", "openaiBase"].forEach(function (key) {
+    if (typeof next[key] === "string" && /^https?:\/\/[^\s]{1,200}$/.test(next[key].trim())) cfg[key] = next[key].trim();
   });
   saveSettings();
+  if (cfg.alwaysOnMic) ensureSherpa();
+  else {
+    stopSherpa();
+    sherpaStatus = "off";
+    sherpaDetail = "";
+  }
   broadcastState();
-  return publicConfig(cfg);
+  return publicState();
 });
 
 ipcMain.handle("open-privacy", function (_event, kind) {

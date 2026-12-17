@@ -45,17 +45,26 @@ function speak(text, platform) {
     child = spawn("espeak-ng", [clean], { stdio: "ignore" });
   }
   child.on("error", function () {
+    if (current === child) current = null;
     if (os === "linux") {
       const fallback = spawn("spd-say", ["--", clean], { stdio: "ignore" });
       fallback.on("error", function () {});
     }
   });
+  child.on("close", function () {
+    if (current === child) current = null;
+  });
   current = child;
   return true;
+}
+
+function isSpeaking() {
+  return Boolean(current);
 }
 
 module.exports = {
   speak: speak,
   resetSpeech: resetSpeech,
+  isSpeaking: isSpeaking,
   WINDOWS_SPEAK: WINDOWS_SPEAK,
 };

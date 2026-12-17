@@ -206,6 +206,9 @@ async function postGemini(cfg, fetchImpl, makeRequest) {
     const raw = await response.text();
     if (response.ok) return raw;
     let next = "";
+    if (response.status === 429) {
+      throw geminiError("Gemini is rate limiting requests. Jal will keep trying a local model when Ollama is up.", "rate_limit");
+    }
     if (response.status === 404) {
       const named = replacementFromError(raw, model);
       if (named && tried.indexOf(named) === -1) next = named;

@@ -21,6 +21,7 @@ const DEFAULTS = {
   openaiBase: "https://api.openai.com/v1",
   openaiModel: "gpt-4o-mini",
   dryRun: true,
+  alwaysOnMic: true,
   mode: "act",
   confirmAll: false,
   whisperUrl: "http://127.0.0.1:8178/v1/audio/transcriptions",
@@ -68,6 +69,9 @@ function loadConfig(options) {
   }
   if (env.JAL_DRY_RUN === "0") merged.dryRun = false;
   if (env.JAL_DRY_RUN === "1") merged.dryRun = true;
+  if (env.JAL_ALWAYS_ON === "1") merged.alwaysOnMic = true;
+  if (env.JAL_ALWAYS_ON === "0") merged.alwaysOnMic = false;
+  merged.alwaysOnMic = merged.alwaysOnMic === true;
   if (env.JAL_MODE === "guide" || env.JAL_MODE === "act") merged.mode = env.JAL_MODE;
   if (env.OLLAMA_BASE) merged.ollamaBase = env.OLLAMA_BASE;
   if (env.LMSTUDIO_BASE) merged.lmstudioBase = env.LMSTUDIO_BASE;
@@ -132,6 +136,9 @@ function publicConfig(cfg) {
     openaiBase: cfg.openaiBase,
     openaiModel: cfg.openaiModel,
     dryRun: cfg.dryRun,
+    alwaysOnMic: cfg.alwaysOnMic === true,
+    onlyMyVoice: cfg.onlyMyVoice !== false,
+    onboarded: cfg.onboarded === true,
     mode: cfg.mode,
     confirmAll: cfg.confirmAll,
     port: cfg.port,

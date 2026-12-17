@@ -14,6 +14,7 @@
         <span class="name">jal</span>
       </div>
       <p id="status" class="status">Dry run is on. Jal will not click.</p>
+      <span id="mic" class="mic" title="Microphone">Mic</span>
       <button id="stop" type="button" title="Emergency stop">Stop</button>
     </header>
     <p id="heard" class="line">Hold Talk to speak. Ctrl+` starts; press it again to send. Dry run plans only until you turn it off.</p>
@@ -41,6 +42,11 @@
         </select>
       </label>
       <label class="check"><input id="dry" type="checkbox" checked> Dry run (plan only, no click)</label>
+      <label class="check"><input id="always" type="checkbox" checked> Always listening on this computer</label>
+      <label class="check"><input id="mine" type="checkbox" checked> Only respond to my voice</label>
+      <p id="hello" class="line">Say Hey Jal. Hold Talk and Ctrl+` still work. Ctrl+Shift+Q stops Jal.</p>
+      <button id="enroll" type="button">Teach my voice</button>
+      <button id="forget" type="button">Forget my voice</button>
       <label class="check"><input id="guide" type="checkbox"> Guide only</label>
       <label class="check"><input id="review" type="checkbox"> Confirm every action</label>
       <p id="pair" class="pair"></p>

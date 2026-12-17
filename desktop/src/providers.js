@@ -53,7 +53,7 @@ function imagePart(jpegBase64) {
 function buildRequest(cfg, input) {
   const provider = cfg.provider;
   const goal = input.goal || "";
-  const prompt = plannerPrompt(goal, input);
+  const prompt = input.prompt || plannerPrompt(goal, input);
   const jpeg = imagePart(input.jpegBase64);
   if (provider === "mock") {
     return { provider: "mock", mock: true };
@@ -163,7 +163,9 @@ async function planWithProvider(cfg, input) {
       error.code = "provider_body";
       throw error;
     }
-    return parsePlan(textFromResponse("gemini", geminiPayload));
+    const text = textFromResponse("gemini", geminiPayload);
+    if (inputOpts.raw) return text;
+    return parsePlan(text);
   }
   const request = buildRequest(cfg, inputOpts);
   if ((cfg.provider === "groq" && !(cfg.keys && cfg.keys.groq)) ||
@@ -198,7 +200,9 @@ async function planWithProvider(cfg, input) {
     error.code = "provider_body";
     throw error;
   }
-  return parsePlan(textFromResponse(cfg.provider, payload));
+  const text = textFromResponse(cfg.provider, payload);
+  if (inputOpts.raw) return text;
+  return parsePlan(text);
 }
 
 module.exports = {

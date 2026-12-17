@@ -110,9 +110,37 @@
     };
   }
 
+  function resampleLinear(samples, fromRate, toRate) {
+    if (!samples || !samples.length) return new Float32Array(0);
+    if (!fromRate || !toRate || fromRate === toRate) {
+      const same = new Float32Array(samples.length);
+      same.set(samples);
+      return same;
+    }
+    const outLen = Math.max(1, Math.round(samples.length * toRate / fromRate));
+    const out = new Float32Array(outLen);
+    const scale = fromRate / toRate;
+    for (let i = 0; i < outLen; i += 1) {
+      const pos = i * scale;
+      const index = Math.floor(pos);
+      const mix = pos - index;
+      const left = samples[index] || 0;
+      const right = samples[Math.min(index + 1, samples.length - 1)] || 0;
+      out[i] = left + (right - left) * mix;
+    }
+    return out;
+  }
+
+  function pcmBytes(samples) {
+    const copy = samples instanceof Float32Array ? samples : Float32Array.from(samples || []);
+    return new Uint8Array(copy.buffer.slice(0));
+  }
+
   return {
     rms: rms,
     encodeWav: encodeWav,
     createPhraseEar: createPhraseEar,
+    resampleLinear: resampleLinear,
+    pcmBytes: pcmBytes,
   };
 });

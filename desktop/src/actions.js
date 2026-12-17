@@ -7,6 +7,8 @@
  * Opendive and Freefall. This parser is original.
  */
 
+const { fallbackIntent, isAppToken, isHttpUrl, aliasOp } = require("./intent");
+
 const OPS = new Set([
   "point",
   "move",
@@ -23,6 +25,10 @@ const OPS = new Set([
   "done",
   "highlight",
   "draw",
+  "ellipse",
+  "arrow",
+  "path",
+  "label",
 ]);
 
 const POINT_OPS = new Set(["point", "move", "click", "double_click", "right_click"]);
@@ -39,7 +45,7 @@ function clampCoord(value) {
 
 function normalizeAction(raw) {
   if (!raw || typeof raw !== "object") return null;
-  const op = String(raw.op || raw.type || "").trim().toLowerCase();
+  const op = aliasOp(raw.op || raw.type);
   if (!OPS.has(op)) return null;
   const action = { op: op };
   if (POINT_OPS.has(op) || op === "drag") {
@@ -49,7 +55,29 @@ function normalizeAction(raw) {
     action.x = x;
     action.y = y;
   }
-  if (op === "drag" || op === "highlight" || op === "draw") {
+  if (op === "path") {
+    const rawPoints = Array.isArray(raw.points) ? raw.points.slice(0, 32) : [];
+    const points = [];
+    rawPoints.forEach(function (pair) {
+      if (!Array.isArray(pair) || pair.length < 2) return;
+      const x = clampCoord(pair[0]);
+      const y = clampCoord(pair[1]);
+      if (x == null || y == null) return;
+      points.push([x, y]);
+    });
+    if (points.length < 2) return null;
+    action.points = points;
+  }
+  if (op === "label") {
+    const x = clampCoord(raw.x);
+    const y = clampCoord(raw.y);
+    action.text = String(raw.text || raw.label || "").slice(0, 80);
+    if (x == null || y == null || !action.text) return null;
+    action.x = x;
+    action.y = y;
+    action.label = action.text;
+  }
+  if (op === "drag" || op === "highlight" || op === "draw" || op === "ellipse" || op === "arrow") {
     const x = clampCoord(raw.x);
     const y = clampCoord(raw.y);
     const x2 = clampCoord(raw.x2);
@@ -82,7 +110,7 @@ function normalizeAction(raw) {
   }
   if (op === "open") {
     action.name = String(raw.name || raw.text || raw.url || "").trim().slice(0, 200);
-    if (!action.name) return null;
+    if (!action.name || (!isAppToken(action.name) && !isHttpUrl(action.name))) return null;
   }
   if (raw.label) action.label = String(raw.label).slice(0, 80);
   return action;
@@ -110,44 +138,12 @@ function parseKey(input) {
   return { id: key, mods: mods };
 }
 
-function normalizeCommand(input) {
-  return String(input || "")
-    .trim()
-    .replace(/[.!]+$/g, "")
-    .replace(/^(please\s+)+/i, "")
-    .replace(/^(hey\s+)?jal[,:]?\s+/i, "")
-    .trim();
-}
-
 function parseLocalCommand(input) {
-  const text = normalizeCommand(input);
-  if (!text) return null;
-  let match;
-  if (/^scroll\s+down\b/i.test(text)) return plan("Scrolling down", [{ op: "scroll", dy: -3 }]);
-  if (/^scroll\s+up\b/i.test(text)) return plan("Scrolling up", [{ op: "scroll", dy: 3 }]);
-  if ((match = text.match(/^(point|move|click|double click|double_click|right click|right_click)\s+(\d{1,4})\s+(\d{1,4})$/i))) {
-    const op = match[1].toLowerCase().replace(" ", "_");
-    const action = normalizeAction({ op: op === "double_click" ? "double_click" : op, x: match[2], y: match[3] });
-    if (!action) return null;
-    const verb = action.op === "point" ? "Pointing" : "Clicking";
-    return plan(verb + " at " + action.x + ", " + action.y, [action]);
-  }
-  if ((match = text.match(/^type\s+([\s\S]+)$/i))) {
-    return plan("Typing", [{ op: "type", text: match[1] }]);
-  }
-  if ((match = text.match(/^press\s+([a-z0-9+]+)$/i))) {
-    const action = normalizeAction({ op: "key", key: match[1] });
-    if (!action) return null;
-    return plan("Pressing " + action.key, [action]);
-  }
-  if ((match = text.match(/^say\s+([\s\S]+)$/i))) {
-    return plan(match[1], [{ op: "say", text: match[1] }, { op: "done" }]);
-  }
-  if ((match = text.match(/^open\s+(.+)$/i))) {
-    return plan("Opening " + match[1].trim(), [{ op: "open", name: match[1].trim() }]);
-  }
-  if (/^stop$/i.test(text)) return plan("Stopping", [{ op: "done" }]);
-  return null;
+  const intent = fallbackIntent(input);
+  if (!intent) return null;
+  const actions = intent.actions.map(normalizeAction).filter(Boolean);
+  if (actions.length !== intent.actions.length) return null;
+  return plan(intent.say, actions);
 }
 
 function parsePlan(text) {
@@ -200,6 +196,10 @@ function describeAction(action) {
   if (action.op === "done") return "Done";
   if (action.op === "highlight") return "Highlight" + (action.label ? " " + action.label : "");
   if (action.op === "draw") return "Draw on the screen";
+  if (action.op === "ellipse") return "Circle" + (action.label ? " " + action.label : "");
+  if (action.op === "arrow") return "Arrow" + (action.label ? " " + action.label : "");
+  if (action.op === "path") return "Draw a path";
+  if (action.op === "label") return "Label " + (action.text || action.label || "");
   const where = action.x != null ? " at " + action.x + ", " + action.y : "";
   const label = action.label ? " (" + action.label + ")" : "";
   return action.op.replace("_", " ") + where + label;

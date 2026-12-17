@@ -10,6 +10,7 @@ const ACCELERATORS = {
   talk: "Control+Shift+Space",
   openTalk: "Control+`",
   stop: "Control+Shift+Escape",
+  stopFallback: "Control+Shift+Q",
 };
 
 const REPEAT_QUIET_MS = 800;
@@ -36,6 +37,7 @@ function registerAppShortcuts(globalShortcut, handlers) {
     [ACCELERATORS.talk, function () { gate(handlers.talk); }],
     [ACCELERATORS.openTalk, function () { gate(handlers.openTalk); }],
     [ACCELERATORS.stop, function () { handlers.stop(); }],
+    [ACCELERATORS.stopFallback, function () { handlers.stop(); }],
   ];
   const failed = [];
   bindings.forEach(function (pair) {

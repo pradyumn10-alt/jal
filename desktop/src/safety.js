@@ -25,7 +25,7 @@ function assessRisk(goal, actions, options) {
   });
   if (opts.confirmAll) {
     const hasEffect = (actions || []).some(function (action) {
-      return ["say", "point", "done", "wait"].indexOf(action.op) === -1;
+      return ["say", "point", "done", "wait", "highlight", "draw", "ellipse", "arrow", "path", "label"].indexOf(action.op) === -1;
     });
     if (hasEffect) hits.push("review");
   }

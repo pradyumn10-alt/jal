@@ -28,12 +28,19 @@ test("open rejects shell metacharacters and allows a normal app", () => {
   assert.equal(isSafeUrl("https://example.com/docs"), true);
   assert.equal(isSafeUrl("file:///etc/passwd"), false);
   const app = buildInvocation({ op: "open", name: "Notepad" }, "win32", 1);
-  assert.match(app.args.at(-1), /Start-Process 'Notepad'/);
+  assert.match(app.args.at(-1), /Start-Process -FilePath 'notepad'/);
+  assert.doesNotMatch(app.args.join(" "), /and then/);
   assert.throws(() => buildInvocation({ op: "open", name: "calc & del" }, "win32", 1));
+  assert.throws(() => buildInvocation({ op: "open", name: "Notepad and then open Calculator" }, "win32", 1));
   const settings = buildInvocation({ op: "open", name: "settings" }, "win32", 1);
-  assert.match(settings.args.at(-1), /Start-Process 'ms-settings:'/);
+  assert.match(settings.args.at(-1), /Start-Process -FilePath 'ms-settings:'/);
   const calc = buildInvocation({ op: "open", name: "calculator" }, "win32", 1);
-  assert.match(calc.args.at(-1), /Start-Process 'calc'/);
+  assert.match(calc.args.at(-1), /Start-Process -FilePath 'calc'/);
+  const menu = buildInvocation({ op: "open", name: "Widget" }, "win32", 1, null, [
+    { name: "Widget", target: "C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Widget.lnk" },
+  ]);
+  assert.match(menu.args.at(-1), /Widget\.lnk/);
+  assert.throws(() => buildInvocation({ op: "open", name: "Widget" }, "win32", 1, null, []));
   const mac = buildInvocation({ op: "open", name: "calculator" }, "darwin", 1);
   assert.deepEqual(mac.args, ["-a", "Calculator"]);
 });

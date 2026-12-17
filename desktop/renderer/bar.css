@@ -32,6 +32,9 @@ details { margin-top: 10px; color: var(--muted); }
 label { display: block; margin-top: 8px; }
 .check { display: flex; gap: 8px; align-items: center; }
 .pair { font-variant-numeric: tabular-nums; letter-spacing: 0.14em; color: var(--aqua-apex); }
+.mic { width: 10px; height: 10px; border-radius: 999px; background: #355; display: inline-block; }
+.mic.on { background: #7dffa8; box-shadow: 0 0 10px #7dffa8; }
+.panel { border-radius: 28px 32px 26px 34px; }
 .confirm {
   margin-top: 10px;
   padding: 10px;
