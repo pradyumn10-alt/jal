@@ -21,6 +21,12 @@
     ];
   }
 
+  function visibleText(state) {
+    const text = String(state && state.text || "");
+    if (state && state.typing && /^listening$/i.test(text.trim())) return "";
+    return text;
+  }
+
   function shouldShow(state) {
     if (!state) return false;
     if (state.confirm || state.typing) return true;
@@ -41,13 +47,31 @@
       const words = block.split(/\s+/).filter(Boolean);
       let line = "";
       words.forEach(function (word) {
-        const next = line ? line + " " + word : word;
-        if (measure(next) > maxWidth && line) {
-          lines.push(line);
-          line = word;
+        const pieces = [];
+        if (measure(word) > maxWidth) {
+          let buf = "";
+          String(word).split("").forEach(function (ch) {
+            const next = buf + ch;
+            if (measure(next) > maxWidth && buf) {
+              pieces.push(buf);
+              buf = ch;
+            } else {
+              buf = next;
+            }
+          });
+          if (buf) pieces.push(buf);
         } else {
-          line = next;
+          pieces.push(word);
         }
+        pieces.forEach(function (piece) {
+          const next = line ? line + " " + piece : piece;
+          if (measure(next) > maxWidth && line) {
+            lines.push(line);
+            line = piece;
+          } else {
+            line = next;
+          }
+        });
       });
       if (line) lines.push(line);
     });
@@ -102,6 +126,7 @@
     OFFSET: OFFSET,
     SCROLL_FRACTION: SCROLL_FRACTION,
     featherStops: featherStops,
+    visibleText: visibleText,
     shouldShow: shouldShow,
     spring: spring,
     wrapText: wrapText,

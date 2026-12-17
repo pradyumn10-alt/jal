@@ -25,7 +25,12 @@
     #ask {
       color: #f4fbff;
       font-weight: 500;
-      background: rgba(8, 24, 40, 0.18);
+      background: rgba(8, 24, 40, 0.12);
+      resize: none;
+      overflow: hidden;
+      white-space: pre-wrap;
+      line-height: 1.35;
+      max-height: 40vh;
     }
     #allow { background: #b8fff4; }
     #deny { background: #ffd59a; }
@@ -36,7 +41,7 @@
   <canvas id="marks"></canvas>
   <canvas id="stage"></canvas>
   <canvas id="bubble"></canvas>
-  <input id="ask" type="text" hidden placeholder="Type to Jal" aria-label="Type to Jal" autocomplete="off">
+  <textarea id="ask" rows="1" hidden placeholder="Type to Jal" aria-label="Type to Jal" autocomplete="off"></textarea>
   <button id="allow" class="drop" type="button" hidden>Allow</button>
   <button id="deny" class="drop" type="button" hidden>Deny</button>
   <script src="bubble.js"></script>

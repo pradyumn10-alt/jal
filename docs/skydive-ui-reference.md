@@ -16,14 +16,36 @@ Notes for Jal's overlay, taken from public descriptions of OpenAI Skydive (annou
 
 - [Launch video](https://www.youtube.com/watch?v=suIHOhNhgao) (14 December 2026). It starts from a button in the ChatGPT app, then listens, then writes on the screen and restyles text.
 
+- [Meet Skydive](https://www.youtube.com/watch?v=PTuBIC_1tmc). The overlay is a soft translucent orb, not a window chrome. While it hears, a Listening label sits with the orb. Speech and the reply stream in the same shape, which stretches as the text grows. While it thinks, the orb becomes a segmented ring. After the task the reply stays briefly, then the shape collapses.
+
+- [Varun Mayya demo](https://www.youtube.com/watch?v=nZ7w6HxRoNU). Skydive sees pixels and drives the real mouse and keyboard: Calendar, a browser, and a chain that reads one app and pastes into another. It confirms before sending.
+
+- [Freefall test](https://www.youtube.com/watch?v=3I3YAlca58o). The open-source look-act-look loop shows each micro-step as it happens ("Clicked search box", "Typed …") next to what it saw.
+
 ## What Jal takes from that
 
 Idle is empty. Nothing is drawn until Jal is asked: "Hey Jal" from the enrolled voice, Ctrl+`, Ctrl+Shift+J, or the tray. A tray icon is the only idle sign.
 
 Invoked, the water bubble sits below and to the right of the cursor and flips near the screen edge. Its edges fade to fully transparent. There is no stroke. Text grows from the corner nearest the cursor. Width grows up to about 460 px, then height grows. Past about 60% of the screen height the extra text scrolls under a soft fade.
 
-Listening and acting add a feathered glow on all four edges and a small orb near the cursor. Jal's own pointer is drawn only while it is acting, then hidden. Marks (ellipse, arrow, path, label) exist only during a task and do not click.
+Nothing is drawn outside that bubble. There is no glow along the screen edges and no orb at the cursor. A Listening label, and a small ring clipped inside the bubble, show that Jal is hearing. Working… and a short arc, also inside the bubble, show that it is acting. Jal's own pointer is drawn only while it is acting, then hidden. Marks (ellipse, arrow, path, label) exist only during a task and do not click.
 
-The bubble fades about two seconds after the task or the answer ends. Settings, the provider, safety, and voice enrollment live in a separate window opened from the tray. That window is not kept on top.
+The bubble follows the cursor while it is open. It fades about two seconds after the task ends, including while a reply is still being spoken. Settings, the provider, safety, and voice enrollment live in a separate window opened from the tray. That window is not kept on top.
 
 Jal still speaks, with a US English voice, because the request for this app asked for speech. Skydive's session is mostly silent. Jal does not keep a "Control computer" bar on screen.
+
+## Capability match
+
+| Capability | Status |
+| --- | --- |
+| Look, act, look again in any app (click, double-click, right-click, drag, scroll, keys, type), DPI-aware | Matched when dry run is off and a screen capture is available. Dry run stays on for a new install and does not click. |
+| Live checklist of each micro-step | Matched. The bubble lists Open, Typed, Pressed, and Clicked lines, including when the screen did not change. |
+| Confirm only before send, delete, pay, or a password, by voice or the bubble | Matched. Yes / no in speech answers the pending confirm. Ordinary clicks are not confirmed. |
+| Say stop, double-tap Esc, barge-in | Matched. Esc is registered only while the bubble is up. Ctrl+Shift+Q remains. Speaking over a task aborts it. |
+| "This" / "that" is the crop under the cursor | Matched. A webcam frame for "look at this" stays off unless the settings checkbox is on, and that checkbox does not start a camera by itself. |
+| Fast mode for a plan that is already certain | Matched. Careful is the default and still looks between steps. Fast runs the listed keys and clicks from one look. |
+| Take a screenshot and hand it to the next app | Partial. A screenshot action exists (Print Screen on Windows, `import` on Linux, `screencapture` on macOS). A short screen recording does not. |
+| Rich text and toolbars | Partial. Select-all, bold, and underline are key chords (`ctrl+a`, `ctrl+b`, `ctrl+u`) the offline splitter and the planner can emit. Font menus are whatever the model clicks. |
+| Arrange windows, switch apps, open URLs | Partial. Known apps and http(s) URLs open. Snap is `super+left` / `super+right`. There is no separate window-manager. |
+| Spoken US English summary | Partial. Jal speaks with the Windows natural en-US voice (or espeak-ng / say) until Kokoro files are present. Jal does not download a voice during tests, and this build does not claim Kokoro is running. |
+| Background virtual cursor | Missing. Left for later. |

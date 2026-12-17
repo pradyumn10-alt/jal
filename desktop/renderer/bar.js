@@ -60,6 +60,10 @@ function render(state) {
   if (voicePick && state.ttsVoice) voicePick.value = state.ttsVoice;
   const speedPick = document.getElementById("tts-speed");
   if (speedPick && state.ttsSpeed) speedPick.value = String(state.ttsSpeed);
+  const fastBox = document.getElementById("fast");
+  if (fastBox) fastBox.checked = state.pace === "fast";
+  const camBox = document.getElementById("webcam");
+  if (camBox) camBox.checked = state.webcam === true;
   guide.checked = state.mode === "guide";
   review.checked = Boolean(state.confirmAll);
   pair.textContent = "Pairing code " + state.pairingCode + "  ·  ws://127.0.0.1:" + state.port;
@@ -134,6 +138,8 @@ async function save() {
     confirmAll: review.checked,
     ttsVoice: document.getElementById("tts-voice") ? document.getElementById("tts-voice").value : "af_heart",
     ttsSpeed: document.getElementById("tts-speed") ? Number(document.getElementById("tts-speed").value) : 1,
+    pace: document.getElementById("fast") && document.getElementById("fast").checked ? "fast" : "careful",
+    webcam: Boolean(document.getElementById("webcam") && document.getElementById("webcam").checked),
   });
 }
 provider.addEventListener("change", save);
@@ -147,6 +153,10 @@ const voicePickEl = document.getElementById("tts-voice");
 if (voicePickEl) voicePickEl.addEventListener("change", save);
 const speedPickEl = document.getElementById("tts-speed");
 if (speedPickEl) speedPickEl.addEventListener("change", save);
+const fastEl = document.getElementById("fast");
+if (fastEl) fastEl.addEventListener("change", save);
+const camEl = document.getElementById("webcam");
+if (camEl) camEl.addEventListener("change", save);
 
 window.jal.on("status", showStatus);
 window.jal.on("say", function (text) {
@@ -537,7 +547,8 @@ async function startAlways() {
       window.jal.barge();
     }
     if (!alwaysSocket || alwaysSocket.readyState !== 1 || phase !== "idle") return;
-    alwaysSocket.send(window.JalLive.pcmBytes(samples));
+    const heard = rms >= 0.02 ? samples : new Float32Array(samples.length);
+    alwaysSocket.send(window.JalLive.pcmBytes(heard));
   };
   alwaysSource.connect(alwaysProc);
   alwaysProc.connect(alwaysSink);

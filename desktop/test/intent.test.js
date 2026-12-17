@@ -178,6 +178,26 @@ test("typed hello then calculator looks between the steps", async () => {
   assert.equal(result.plan.lines.length, 3);
 });
 
+test("fast mode runs a certain plan without looking between every step", async () => {
+  const executor = new RecordingExecutor();
+  let looks = 0;
+  const result = await runSession({
+    goal: "open notepad, type hello, then open calculator",
+    dryRun: false,
+    pace: "fast",
+    wait: async function () {},
+    capture: async function () {
+      looks += 1;
+      return { width: 800, height: 600, jpegBase64: "s" + looks, fingerprint: "s" + looks };
+    },
+    executor: executor,
+    model: { plan: async function () { throw new Error("offline fallback should be enough"); } },
+  });
+  assert.equal(result.status, "done");
+  assert.equal(looks, 1);
+  assert.equal(executor.calls.length, 3);
+});
+
 test("an unchanged screen is noted after a step and the next step still runs", async () => {
   const executor = new RecordingExecutor();
   const result = await runSession({

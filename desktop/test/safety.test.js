@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { assessRisk, toGuide } = require("../src/safety");
+const { assessRisk, toGuide, confirmAnswer } = require("../src/safety");
 
 test("flags send, delete, purchase, and passwords", () => {
   assert.deepEqual(assessRisk("send the email", []).reasons, ["send"]);
@@ -15,6 +15,14 @@ test("review mode confirms every real action", () => {
   assert.ok(risk.reasons.includes("review"));
   const safe = assessRisk("just talk", [{ op: "say", text: "hello" }], { confirmAll: true });
   assert.equal(safe.risky, false);
+});
+
+test("yes and no answer a confirmation and anything else does not", () => {
+  assert.equal(confirmAnswer("yes"), true);
+  assert.equal(confirmAnswer("go ahead"), true);
+  assert.equal(confirmAnswer("no"), false);
+  assert.equal(confirmAnswer("cancel"), false);
+  assert.equal(confirmAnswer("open notepad"), null);
 });
 
 test("guide mode points instead of clicking or typing", () => {

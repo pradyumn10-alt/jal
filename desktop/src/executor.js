@@ -101,6 +101,7 @@ const WIN_VK = {
   ctrl: 0x11,
   shift: 0x10,
   alt: 0x12,
+  super: 0x5b,
 };
 
 function isSafeName(name) {
@@ -123,6 +124,7 @@ function winKeyCodes(action) {
     if (mod === "ctrl" || mod === "cmd") down.push(WIN_VK.ctrl);
     if (mod === "shift") down.push(WIN_VK.shift);
     if (mod === "alt") down.push(WIN_VK.alt);
+    if (mod === "super") down.push(WIN_VK.super);
   });
   const key = action.key || "";
   if (WIN_VK[key]) down.push(WIN_VK[key]);
@@ -186,6 +188,14 @@ function payloadFor(action, platform, scaleFactor, origin) {
 
 function buildInvocation(action, platform, scaleFactor, origin, shortcuts) {
   const os = platform || process.platform;
+  if (action.op === "screenshot") {
+    const file = action.file && /^[A-Za-z0-9._/-]{1,180}$/.test(action.file) ? action.file : "jal-screen.png";
+    if (os === "win32") {
+      return { command: "powershell.exe", args: ["-NoProfile", "-Command", "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('%{PRTSC}')"], input: "" };
+    }
+    if (os === "darwin") return { command: "screencapture", args: ["-x", file], input: "" };
+    return { command: "import", args: ["-window", "root", file], input: "" };
+  }
   if (action.op === "open") {
     const launch = resolveApp(action.name || "", os, shortcuts);
     if (!launch) {
@@ -202,7 +212,7 @@ function buildInvocation(action, platform, scaleFactor, origin, shortcuts) {
       return { command: "xdg-open", args: [launch.target], input: "" };
     }
     if (os === "darwin") return { command: "open", args: ["-a", launch.target], input: "" };
-    return { command: "xdg-open", args: [launch.target], input: "" };
+    return { command: launch.target, args: [], input: "", detach: true };
   }
 
   if (os === "win32") {
@@ -263,7 +273,7 @@ return { command: "osascript", args: args, input: "" };
   if (action.op === "right_click") return { command: "xdotool", args: ["mousemove", String(body.x), String(body.y), "click", "3"], input: "" };
   if (action.op === "move" || action.op === "point") return { command: "xdotool", args: ["mousemove", String(body.x), String(body.y)], input: "" };
   if (action.op === "type") return { command: "xdotool", args: ["type", "--", String(action.text || "")], input: "" };
-  if (action.op === "key") return { command: "xdotool", args: ["key", (action.mods || []).concat(action.key).join("+")], input: "" };
+  if (action.op === "key") return { command: "xdotool", args: ["key", "--clearmodifiers", (action.mods || []).concat(action.key).join("+")], input: "" };
   if (action.op === "scroll") {
     const button = (action.dy || 0) >= 0 ? "4" : "5";
     return { command: "xdotool", args: ["click", "--repeat", String(Math.min(6, Math.abs(action.dy || 1))), button], input: "" };
@@ -275,7 +285,16 @@ return { command: "osascript", args: args, input: "" };
 
 function runProcess(invocation, spawnImpl, signal) {
   return new Promise(function (resolve, reject) {
-    const child = spawnImpl(invocation.command, invocation.args, { stdio: ["pipe", "pipe", "pipe"] });
+    const detached = Boolean(invocation.detach);
+    const child = spawnImpl(invocation.command, invocation.args, {
+      stdio: detached ? "ignore" : ["pipe", "pipe", "pipe"],
+      detached: detached,
+    });
+    if (detached) {
+      child.unref();
+      resolve();
+      return;
+    }
     let stderr = "";
     const onAbort = function () { child.kill(); };
     if (signal) {

@@ -37,6 +37,13 @@ function assessRisk(goal, actions, options) {
   };
 }
 
+function confirmAnswer(text) {
+  const line = String(text || "").trim().toLowerCase().replace(/[.!]+$/g, "");
+  if (/^(yes|yeah|yep|ok|okay|allow|do it|go ahead|confirm)$/.test(line)) return true;
+  if (/^(no|nope|nah|cancel|deny|don't)$/.test(line)) return false;
+  return null;
+}
+
 function toGuide(actions) {
   const guided = [];
   (actions || []).forEach(function (action) {
@@ -60,5 +67,6 @@ function toGuide(actions) {
 module.exports = {
   RULES: RULES,
   assessRisk: assessRisk,
+  confirmAnswer: confirmAnswer,
   toGuide: toGuide,
 };

@@ -17,7 +17,7 @@ contextBridge.exposeInMainWorld("jal", {
   requestMic: () => ipcRenderer.invoke("request-mic"),
   requestAccessibility: () => ipcRenderer.invoke("request-accessibility"),
   on: (channel, callback) => {
-    const allowed = ["pointer", "status", "say", "talk-toggle", "talk-cancel", "state", "cursor", "bubble", "chime"];
+    const allowed = ["pointer", "status", "say", "talk-toggle", "talk-cancel", "state", "cursor", "bubble", "chime", "focus-ask"];
     if (allowed.indexOf(channel) === -1) return function () {};
     const listener = function (_event, data) { callback(data); };
     ipcRenderer.on(channel, listener);

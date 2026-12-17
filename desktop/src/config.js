@@ -30,6 +30,8 @@ const DEFAULTS = {
   tts: "auto",
   ttsVoice: "af_heart",
   ttsSpeed: 1,
+  pace: "careful",
+  webcam: false,
 };
 
 function configDir() {
@@ -147,6 +149,8 @@ function publicConfig(cfg) {
     tts: cfg.tts,
     ttsVoice: cfg.ttsVoice || "af_heart",
     ttsSpeed: cfg.ttsSpeed || 1,
+    pace: cfg.pace === "fast" ? "fast" : "careful",
+    webcam: cfg.webcam === true,
     keys: {
       gemini: Boolean(cfg.keys && cfg.keys.gemini),
       groq: Boolean(cfg.keys && cfg.keys.groq),

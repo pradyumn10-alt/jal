@@ -26,4 +26,8 @@ test("long text grows the bubble and only scrolls past most of the screen", () =
   const place = bubble.placeBubble({ x: 100, y: 120 }, medium.size, { w: 1280, h: 800 });
   assert.ok(place.x > 100);
   assert.ok(place.y > 120);
+  const wrapped = bubble.layoutText("abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz", 200, 800);
+  assert.ok(wrapped.lines.length > 1);
+  assert.equal(bubble.visibleText({ typing: true, text: "Listening" }), "");
+  assert.equal(bubble.visibleText({ typing: false, text: "Listening" }), "Listening");
 });

@@ -6,6 +6,7 @@
 
 const { app, BrowserWindow, globalShortcut, ipcMain, screen, desktopCapturer, nativeImage, systemPreferences, shell, session, Tray, Menu } = require("electron");
 const crypto = require("crypto");
+const { execFile } = require("child_process");
 const fs = require("fs");
 const net = require("net");
 const path = require("path");
@@ -37,6 +38,9 @@ const { decideSpeaker, voiceprint, loadProfile, saveProfile, deleteProfile, enro
 const { normPoint, resolvePointing, cropRect, rememberStill } = require("./pointing");
 const { claimInstance, describeListenError } = require("./instance");
 const { captureLayout } = require("./grounding");
+const { displayForPoint, wantedFrame, sameFrame, localCursor } = require("./overlay-frame");
+const { noteEsc } = require("./kill-switch");
+const { confirmAnswer } = require("./safety");
 
 let cfg = loadConfig();
 let code = pairingCode();
@@ -88,6 +92,9 @@ let tray = null;
 let invoked = false;
 let typingMode = false;
 let dismissTimer = null;
+let escArmed = false;
+let escState = { at: 0 };
+const DISMISS_MS = 2000;
 let cursorTimer = null;
 let awakeChimed = false;
 const frameRing = createFrameRing(12);
@@ -98,14 +105,24 @@ function renderer(file) {
 }
 
 function send(win, channel, payload) {
-  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+  if (!win || win.isDestroyed()) return;
+  let contents;
+  try { contents = win.webContents; } catch (err) { return; }
+  if (!contents || contents.isDestroyed()) return;
+  try {
+    const frame = contents.mainFrame;
+    if (!frame || frame.isDestroyed()) return;
+  } catch (err) {
+    return;
+  }
+  try { contents.send(channel, payload); } catch (err) { /* frame already gone */ }
 }
 
 function allowMicrophone(ses) {
   ses.setPermissionCheckHandler(function (_webContents, permission, _origin, details) {
     if (permission !== "media") return true;
     const types = details && details.mediaTypes;
-    if (types && types.indexOf("video") !== -1 && types.indexOf("audio") === -1) return false;
+    if (types && types.indexOf("video") !== -1 && !(cfg && cfg.webcam)) return false;
     return true;
   });
   ses.setPermissionRequestHandler(function (_webContents, permission, callback, details) {
@@ -114,7 +131,7 @@ function allowMicrophone(ses) {
       return;
     }
     const types = details && details.mediaTypes;
-    callback(!types || types.indexOf("audio") !== -1);
+    callback((!types || types.indexOf("audio") !== -1) && !(types && types.indexOf("video") !== -1 && !(cfg && cfg.webcam)));
   });
 }
 
@@ -268,12 +285,45 @@ function startMouseGuard(signal) {
   }, 50);
 }
 
+function withTimeout(promise, ms) {
+  return new Promise(function (resolve, reject) {
+    const timer = setTimeout(function () {
+      const error = new Error("screen capture timed out");
+      error.code = "capture_timeout";
+      reject(error);
+    }, ms);
+    promise.then(function (value) {
+      clearTimeout(timer);
+      resolve(value);
+    }, function (err) {
+      clearTimeout(timer);
+      reject(err);
+    });
+  });
+}
+
 async function captureForTask() {
   capturing = true;
   try {
     parkChrome();
     await delay(80);
-    const fresh = await captureScreen();
+    let fresh;
+    try {
+      fresh = await withTimeout(captureScreen(), 2500);
+    } catch (err) {
+      const display = screen.getPrimaryDisplay();
+      fresh = {
+        width: display.size.width,
+        height: display.size.height,
+        scaleFactor: display.scaleFactor || 1,
+        originX: display.bounds.x,
+        originY: display.bounds.y,
+        jpegBase64: "",
+        fingerprint: "",
+        at: Date.now(),
+        frames: [],
+      };
+    }
     const same = Boolean(fresh.fingerprint && fresh.fingerprint === lastWatchHash);
     if (fresh.fingerprint) lastWatchHash = fresh.fingerprint;
     captureDelay = nextCaptureDelay(same, captureDelay);
@@ -403,7 +453,7 @@ function saveSettings() {
   if (fs.existsSync(file)) {
     try { current = JSON.parse(fs.readFileSync(file, "utf8")); } catch (err) { current = {}; }
   }
-  ["provider", "dryRun", "alwaysOnMic", "onlyMyVoice", "onboarded", "mode", "confirmAll", "geminiModel", "groqModel", "ollamaBase", "ollamaModel", "lmstudioBase", "lmstudioModel", "openaiBase", "openaiModel", "tts", "ttsVoice", "ttsSpeed"].forEach(function (key) {
+  ["provider", "dryRun", "alwaysOnMic", "onlyMyVoice", "onboarded", "mode", "confirmAll", "geminiModel", "groqModel", "ollamaBase", "ollamaModel", "lmstudioBase", "lmstudioModel", "openaiBase", "openaiModel", "tts", "ttsVoice", "ttsSpeed", "pace", "webcam"].forEach(function (key) {
     current[key] = key === "geminiModel" && !cfg.geminiModelPin ? "auto" : cfg[key];
   });
   fs.writeFileSync(file, JSON.stringify(current, null, 2));
@@ -431,6 +481,14 @@ function stopAll(message) {
 function queueUtterance(text) {
   const goal = String(text || "").trim();
   if (!goal) return;
+  if (pendingConfirm) {
+    const answer = confirmAnswer(goal);
+    if (answer !== null) {
+      pendingConfirm(answer);
+      pendingConfirm = null;
+      return;
+    }
+  }
   const command = voiceCommand(goal);
   if (command === "stop") {
     stopAll("Stopped.");
@@ -474,21 +532,94 @@ function openSettings() {
   return bar;
 }
 
+function armEsc() {
+  if (escArmed) return;
+  try { escArmed = globalShortcut.register("Escape", onEscape); } catch (err) { escArmed = false; }
+}
+
+function disarmEsc() {
+  if (escArmed) {
+    try { globalShortcut.unregister("Escape"); } catch (err) { /* already gone */ }
+  }
+  escArmed = false;
+  escState = { at: 0 };
+}
+
+function onEscape() {
+  const noted = noteEsc(escState, Date.now());
+  escState = noted.state;
+  if (noted.kill) stopAll("Stopped.");
+}
+
+function syncOverlayFrame(cursor) {
+  if (!overlay || overlay.isDestroyed()) return null;
+  let display = null;
+  try {
+    const displays = screen.getAllDisplays();
+    display = displayForPoint(cursor || screen.getCursorScreenPoint(), displays) || screen.getPrimaryDisplay();
+  } catch (err) {
+    return null;
+  }
+  const wanted = wantedFrame(display);
+  let current = wanted;
+  try { current = overlay.getContentBounds(); } catch (err) { current = wanted; }
+  if (!sameFrame(current, wanted)) {
+    try { overlay.setBounds(wanted); } catch (err) { /* window manager */ }
+    try { current = overlay.getContentBounds(); } catch (err) { current = wanted; }
+  }
+  return current;
+}
+
+function activateOverlay() {
+  if (!overlay || overlay.isDestroyed()) return;
+  overlay.focus();
+  try { overlay.webContents.focus(); } catch (err) { /* frame not ready */ }
+  send(overlay, "focus-ask", {});
+  if (process.platform !== "linux") return;
+  let id = 0;
+  try { id = overlay.getNativeWindowHandle().readUInt32LE(0); } catch (err) { id = 0; }
+  if (!id) return;
+  const tool = fs.existsSync("/usr/bin/xdotool") ? "/usr/bin/xdotool" : "xdotool";
+  execFile(tool, ["windowfocus", String(id)], { timeout: 400 }, function (err) {
+    if (err) console.error("Jal could not focus the bubble: " + err.message);
+    if (!typingMode || !overlay || overlay.isDestroyed()) return;
+    try { overlay.focus(); overlay.webContents.focus(); } catch (err2) { /* gone */ }
+    send(overlay, "focus-ask", {});
+  });
+}
+
+function focusTyping() {
+  if (!overlay || overlay.isDestroyed()) return;
+  overlay.setFocusable(true);
+  try {
+    overlay.setAlwaysOnTop(true, process.platform === "win32" ? "screen-saver" : "floating");
+  } catch (err) { /* level unsupported */ }
+  if (!overlay.isVisible()) overlay.show();
+  try { overlay.moveTop(); } catch (err) { /* already on top */ }
+  activateOverlay();
+  setTimeout(function () {
+    if (!typingMode || !overlay || overlay.isDestroyed()) return;
+    activateOverlay();
+  }, 60);
+}
+
 function present(kind) {
   invoked = true;
   typingMode = kind === "typing";
   if (kind === "listening" && !String(bubbleText || "").trim()) bubbleText = "Listening";
+  if (typingMode && /^listening$/i.test(String(bubbleText || "").trim())) bubbleText = "";
   if (dismissTimer) {
     clearTimeout(dismissTimer);
     dismissTimer = null;
   }
   if (!overlay || overlay.isDestroyed()) return;
+  syncOverlayFrame();
+  armEsc();
   if (typingMode) {
-    overlay.setFocusable(true);
-    overlay.show();
-    overlay.focus();
+    focusTyping();
   } else {
     overlay.setFocusable(false);
+    try { overlay.setAlwaysOnTop(true, "screen-saver"); } catch (err) { /* keep current level */ }
     overlay.showInactive();
   }
   sendBubble();
@@ -498,7 +629,7 @@ function scheduleDismiss() {
   if (dismissTimer) clearTimeout(dismissTimer);
   dismissTimer = setTimeout(function () {
     dismissTimer = null;
-    if (busy || held || pendingConfirm || isSpeaking()) {
+    if (busy || held || pendingConfirm) {
       scheduleDismiss();
       return;
     }
@@ -506,11 +637,12 @@ function scheduleDismiss() {
     typingMode = false;
     bubbleText = "";
     bubblePartial = "";
+    disarmEsc();
     if (overlay && !overlay.isDestroyed()) {
       try { overlay.setFocusable(false); } catch (err) { /* already gone */ }
       overlay.hide();
     }
-  }, 2000);
+  }, DISMISS_MS);
 }
 
 function armTalk(win) {
@@ -574,7 +706,7 @@ async function handleGoal(goal, extra) {
   }
   busy = true;
   showMarks = false;
-  bubbleText = goal;
+  bubbleText = "Working…";
   present("acting");
   controller = new AbortController();
   const signal = controller.signal;
@@ -591,6 +723,7 @@ async function handleGoal(goal, extra) {
       dryRun: dryRun,
       mode: mode,
       confirmAll: cfg.confirmAll,
+      pace: cfg.pace === "fast" ? "fast" : "careful",
       isPaused: function () { return paused; },
       isHeld: function () { return held; },
       holdSignal: function () { return holdController.signal; },
@@ -673,6 +806,12 @@ async function handleGoal(goal, extra) {
       },
       onAction: async function (action) {
         if (action.op === "say") say(action.text);
+        if (overlay && !overlay.isDestroyed() && action.op !== "say" && action.op !== "done") {
+          try { overlay.setFocusable(false); overlay.blur(); } catch (err) { /* already gone */ }
+        }
+        if (action.op === "key") {
+          try { globalShortcut.unregisterAll(); escArmed = false; } catch (err) { /* keep going */ }
+        }
         const marks = { highlight: "box", ellipse: "ellipse", arrow: "arrow", draw: "line", path: "path", label: "label" };
         if (marks[action.op]) {
           showMarks = true;
@@ -707,7 +846,7 @@ async function handleGoal(goal, extra) {
             label: action.label || "",
           });
           await delay(180);
-          if (!overlay.isDestroyed() && !showMarks) overlay.hide();
+          if (!overlay.isDestroyed() && !showMarks) overlay.showInactive();
         }
       },
       confirmRisk: async function (pending) {
@@ -757,6 +896,8 @@ async function handleGoal(goal, extra) {
     if (mine === taskGeneration) {
       stopWatch();
       stopMouseGuard();
+      registerShortcuts();
+      if (invoked) armEsc();
       busy = false;
       const next = followUp;
       followUp = null;
@@ -774,6 +915,7 @@ async function handleGoal(goal, extra) {
 
 function registerShortcuts() {
   globalShortcut.unregisterAll();
+  escArmed = false;
   const failed = registerAppShortcuts(globalShortcut, {
     show: function () { present("listening"); },
     talk: showAndTalk,
@@ -784,20 +926,40 @@ function registerShortcuts() {
   return failed;
 }
 
+let xPointer = null;
+let xPointerBusy = false;
+
+function pollXPointer() {
+  if (process.platform !== "linux" || xPointerBusy) return;
+  xPointerBusy = true;
+  const tool = fs.existsSync("/usr/bin/xdotool") ? "/usr/bin/xdotool" : "xdotool";
+  execFile(tool, ["getmouselocation", "--shell"], { timeout: 300 }, function (err, stdout) {
+    xPointerBusy = false;
+    if (err || !stdout) return;
+    const xm = /X=(\d+)/.exec(stdout);
+    const ym = /Y=(\d+)/.exec(stdout);
+    if (!xm || !ym) return;
+    xPointer = { x: Number(xm[1]), y: Number(ym[1]), at: Date.now() };
+  });
+}
+
 function watchCursor() {
   if (cursorTimer) clearInterval(cursorTimer);
   cursorTimer = setInterval(function () {
-    if (!overlay || overlay.isDestroyed()) return;
+    if (!overlay || overlay.isDestroyed() || !invoked) return;
+    pollXPointer();
     let cursor;
     let display;
     try {
-      cursor = screen.getCursorScreenPoint();
-      display = screen.getPrimaryDisplay();
+      cursor = xPointer && Date.now() - xPointer.at < 500 ? { x: xPointer.x, y: xPointer.y } : screen.getCursorScreenPoint();
+      display = displayForPoint(cursor, screen.getAllDisplays()) || screen.getPrimaryDisplay();
     } catch (err) {
       return;
     }
-    const local = { x: cursor.x - display.bounds.x, y: cursor.y - display.bounds.y };
-    send(overlay, "cursor", { x: local.x, y: local.y, screenW: display.size.width, screenH: display.size.height, level: 0 });
+    const frame = syncOverlayFrame(cursor);
+    if (!frame) return;
+    const local = localCursor(cursor, frame);
+    send(overlay, "cursor", { x: local.x, y: local.y, screenW: frame.width, screenH: frame.height, level: 0 });
     const point = normPoint(cursor, {
       width: display.size.width,
       height: display.size.height,
@@ -1211,6 +1373,8 @@ ipcMain.handle("settings", function (_event, patch) {
   if (next.onboarded === true) cfg.onboarded = true;
   if (typeof next.ttsVoice === "string" && /^(af_heart|af_bella|am_michael|am_adam)$/.test(next.ttsVoice)) cfg.ttsVoice = next.ttsVoice;
   if (typeof next.ttsSpeed === "number" && next.ttsSpeed >= 0.7 && next.ttsSpeed <= 1.4) cfg.ttsSpeed = next.ttsSpeed;
+  if (next.pace === "fast" || next.pace === "careful") cfg.pace = next.pace;
+  if (typeof next.webcam === "boolean") cfg.webcam = next.webcam;
   if (typeof next.geminiModel === "string" && next.geminiModel.trim()) {
     const model = next.geminiModel.trim();
     cfg.geminiModel = model === "auto" || model === "gemini-2.0-flash" ? "auto" : model;

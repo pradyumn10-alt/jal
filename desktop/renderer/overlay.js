@@ -139,23 +139,6 @@ function blob(ctx, x, y, w, h, time, wobble) {
   ctx.closePath();
 }
 
-function edgeGlow(g, width, height, alpha) {
-  const depth = 88;
-  const edge = "rgba(0, 246, 255, " + alpha + ")";
-  const none = "rgba(0, 246, 255, 0)";
-  function fade(x, y, w, h, x0, y0, x1, y1) {
-    const grad = g.createLinearGradient(x0, y0, x1, y1);
-    grad.addColorStop(0, edge);
-    grad.addColorStop(1, none);
-    g.fillStyle = grad;
-    g.fillRect(x, y, w, h);
-  }
-  fade(0, 0, width, depth, 0, 0, 0, depth);
-  fade(0, height - depth, width, depth, 0, height, 0, height - depth);
-  fade(0, 0, depth, height, 0, 0, depth, 0);
-  fade(width - depth, 0, depth, height, width, 0, width - depth, 0);
-}
-
 function paintBubble(now) {
   if (!bubbleCanvas || !glow || !bubbleApi) return;
   const g = fit(glow);
@@ -173,30 +156,29 @@ function paintBubble(now) {
     requestAnimationFrame(paintBubble);
     return;
   }
-  const active = bubbleState.status === "listening" || bubbleState.status === "speaking" || bubbleState.status === "acting";
-  if (active) {
-    const pulse = 0.12 + (level || 0) * 0.35 + Math.sin(now / 320) * 0.04;
-    edgeGlow(g, width, height, Math.max(0, Math.min(0.45, pulse)));
-  }
-  if (bubbleState.status === "listening" || bubbleState.status === "speaking") {
-    const orb = g.createRadialGradient(cursor.x, cursor.y, 2, cursor.x, cursor.y, 22 + (level || 0) * 18);
-    orb.addColorStop(0, "rgba(214, 250, 255, 0.55)");
-    orb.addColorStop(0.45, "rgba(0, 194, 255, 0.18)");
-    orb.addColorStop(1, "rgba(0, 194, 255, 0)");
-    g.fillStyle = orb;
-    g.beginPath();
-    g.arc(cursor.x, cursor.y, 36, 0, Math.PI * 2);
-    g.fill();
-  }
-  const spoken = bubbleState.text || bubbleState.prompt || "";
-  const laid = bubbleApi.layoutText(spoken, screenBox.w, screenBox.h);
-  const lines = laid.lines;
-  const target = bubbleApi.measureSize(lines, bubbleState.partial, screenBox.h);
+  const draft = ask && bubbleState.typing ? ask.value : "";
+  const spoken = bubbleApi.visibleText(bubbleState) || (bubbleState.typing ? "" : (bubbleState.prompt || ""));
+  const body = [spoken, bubbleState.partial || "", draft].filter(Boolean).join("\n");
+  const laid = bubbleApi.layoutText(body, screenBox.w || width, screenBox.h || height);
+  const lines = bubbleState.typing ? bubbleApi.layoutText(spoken, screenBox.w || width, screenBox.h || height).lines : laid.lines;
+  const target = laid.size;
+  if (bubbleState.typing) target.h = Math.max(target.h, 72 + (ask ? ask.offsetHeight : 28));
   size = {
     w: bubbleApi.spring(size.w, target.w, 16),
     h: bubbleApi.spring(size.h, target.h, 16),
   };
-  if (!detached) place = bubbleApi.placeBubble(cursor, size, screenBox);
+  const next = bubbleApi.placeBubble(cursor, size, screenBox);
+  if (!detached) {
+    if (!place.ready) {
+      place = next;
+      place.ready = true;
+    } else {
+      place.x = bubbleApi.spring(place.x, next.x, 16);
+      place.y = bubbleApi.spring(place.y, next.y, 16);
+      place.flipX = next.flipX;
+      place.flipY = next.flipY;
+    }
+  }
   ctx.save();
   blob(ctx, place.x, place.y, size.w, size.h, now / 900, 0.012);
   ctx.clip();
@@ -208,9 +190,10 @@ function paintBubble(now) {
     place.y + size.h / 2,
     Math.max(size.w, size.h) * 0.72
   );
-  bubbleApi.featherStops().forEach(function (stop) {
-    gradient.addColorStop(stop.t, "rgba(210, 244, 255, " + stop.a + ")");
-  });
+  gradient.addColorStop(0, "rgba(196, 176, 255, 0.5)");
+  gradient.addColorStop(0.28, "rgba(150, 214, 255, 0.34)");
+  gradient.addColorStop(0.62, "rgba(186, 230, 245, 0.1)");
+  gradient.addColorStop(1, "rgba(186, 230, 245, 0)");
   ctx.fillStyle = gradient;
   ctx.fillRect(place.x - 8, place.y - 8, size.w + 16, size.h + 16);
   ctx.restore();
@@ -226,12 +209,29 @@ function paintBubble(now) {
   const textX = fromRight ? place.x + size.w - 18 : place.x + 18;
   const startY = fromBottom ? place.y + size.h - 18 - Math.max(0, lines.length - 1) * 22 : place.y + 28;
   lines.forEach(function (line, index) {
-    ctx.globalAlpha = index === lines.length - 1 && bubbleState.partial ? 0.55 : 0.96;
+    ctx.globalAlpha = 0.96;
     ctx.fillText(line, textX, startY + index * 22);
   });
-  if (bubbleState.partial) {
+  if (bubbleState.partial && !bubbleState.typing) {
     ctx.globalAlpha = 0.45;
     ctx.fillText(bubbleState.partial, textX, startY + lines.length * 22);
+  }
+  if (bubbleState.status === "listening" && !bubbleState.typing) {
+    const ring = 7 + (Math.sin(now / 280) + 1) * 3;
+    ctx.globalAlpha = 0.45;
+    ctx.strokeStyle = "rgba(190, 220, 255, 0.7)";
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.arc(textX + (fromRight ? -14 : 8), startY - 8, ring, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if ((bubbleState.status === "acting" || bubbleState.status === "thinking") && /^working/i.test(String(bubbleState.text || ""))) {
+    ctx.globalAlpha = 0.55;
+    ctx.strokeStyle = "rgba(186, 176, 255, 0.8)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(textX + (fromRight ? -16 : 10), startY - 6, 7, now / 180, now / 180 + 1.4);
+    ctx.stroke();
   }
   ctx.restore();
   if (target.scroll) {
@@ -257,13 +257,10 @@ function paintBubble(now) {
   if (ask) {
     ask.hidden = !bubbleState.typing;
     if (bubbleState.typing) {
+      const fieldTop = lines.length ? place.y + 18 + lines.length * 22 : place.y + 16;
       ask.style.left = (place.x + 16) + "px";
-      ask.style.top = (place.y + size.h - 36) + "px";
-      ask.style.width = Math.max(80, size.w - 32) + "px";
-      if (!ask.dataset.armed) {
-        ask.dataset.armed = "1";
-        ask.focus();
-      }
+      ask.style.top = fieldTop + "px";
+      ask.style.width = Math.max(120, size.w - 32) + "px";
     } else {
       delete ask.dataset.armed;
     }
@@ -283,14 +280,34 @@ window.jal.on("bubble", function (message) {
 });
 
 const askInput = document.getElementById("ask");
+function growAsk() {
+  if (!askInput) return;
+  askInput.style.height = "0px";
+  askInput.style.height = Math.min(askInput.scrollHeight, Math.round(window.innerHeight * 0.4)) + "px";
+}
 if (askInput) {
+  askInput.addEventListener("input", growAsk);
   askInput.addEventListener("keydown", function (event) {
-    if (event.key !== "Enter") return;
+    if (event.key === "Escape") return;
+    if (event.key !== "Enter" || event.shiftKey) return;
+    event.preventDefault();
     const value = askInput.value.trim();
     askInput.value = "";
+    growAsk();
     if (value && window.jal && window.jal.submit) window.jal.submit(value);
   });
 }
+function focusAsk() {
+  if (!askInput || askInput.hidden) return;
+  askInput.focus();
+  const end = askInput.value.length;
+  askInput.setSelectionRange(end, end);
+}
+window.jal.on("focus-ask", function () {
+  if (askInput) askInput.hidden = false;
+  focusAsk();
+  setTimeout(focusAsk, 40);
+});
 allowBtn.addEventListener("click", function () { window.jal.confirm(true); });
 denyBtn.addEventListener("click", function () { window.jal.confirm(false); });
 bubbleCanvas.addEventListener("pointerdown", function (event) {

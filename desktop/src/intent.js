@@ -16,6 +16,7 @@ const VERBS = "open|type|press|hotkey|click|double click|double_click|right clic
 
 const APPS = {
   notepad: { win32: "notepad", darwin: "TextEdit", linux: "gedit" },
+  mousepad: { win32: "notepad", darwin: "TextEdit", linux: "mousepad" },
   notes: { win32: "notepad", darwin: "Notes", linux: "gedit" },
   calculator: { win32: "calc", darwin: "Calculator", linux: "gnome-calculator" },
   calc: { win32: "calc", darwin: "Calculator", linux: "gnome-calculator" },
@@ -232,6 +233,7 @@ function isImmediatePlan(intent, platform) {
   return intent.actions.every(function (action) {
     if (action.op === "type") return Boolean(String(action.text || "").trim());
     if (action.op === "open") return Boolean(resolveApp(action.name, os));
+    if (action.op === "key") return Boolean(action.key);
     return false;
   });
 }

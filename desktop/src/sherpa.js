@@ -70,6 +70,17 @@ function joinSpeech(left, right) {
   return [left, right].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
 }
 
+function englishUtterance(text) {
+  const raw = String(text || "").replace(/\s+/g, " ").trim();
+  if (!raw) return "";
+  if (/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(raw)) return "";
+  const latin = raw.replace(/[^A-Za-z]/g, "").length;
+  const junk = raw.replace(/[A-Za-z0-9\s'.,?!;:()/"-]/g, "").length;
+  if (junk > 0 && junk >= latin) return "";
+  if (!latin && raw.length > 1) return "";
+  return raw;
+}
+
 function noteSherpa(state, raw) {
   const current = state || { segment: -1, live: "", committed: "" };
   const parsed = parseSherpaMessage(raw);
@@ -83,7 +94,7 @@ function noteSherpa(state, raw) {
     next.segment = parsed.segment;
     next.live = "";
   }
-  if (parsed.text) next.live = parsed.text;
+  if (parsed.text) next.live = englishUtterance(parsed.text);
   const text = joinSpeech(next.committed, next.live);
   if (parsed.isFinal) {
     return { text: text, final: true, done: false, state: { segment: next.segment, live: "", committed: text } };
@@ -301,6 +312,7 @@ module.exports = {
   RUNTIMES: RUNTIMES,
   runtimeFor: runtimeFor,
   runtimeUrl: runtimeUrl,
+  englishUtterance: englishUtterance,
   parseSherpaMessage: parseSherpaMessage,
   noteSherpa: noteSherpa,
   consumeSherpa: consumeSherpa,

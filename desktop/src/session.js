@@ -5,11 +5,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-const { parsePlan, normalizeAction, describeAction } = require("./actions");
+const { parsePlan, normalizeAction, describeAction, checklistLine } = require("./actions");
 const { resolveIntent } = require("./intent");
 const { runTurn } = require("./planner");
 
-const EFFECT = new Set(["click", "double_click", "right_click", "drag", "scroll", "type", "key", "open"]);
+const EFFECT = new Set(["click", "double_click", "right_click", "drag", "scroll", "type", "key", "open", "screenshot"]);
 
 function firstStep(actions) {
   const step = [];
@@ -45,7 +45,7 @@ function preview(say, lines, executed, dryRun, source) {
 function stepLines(steps, notes) {
   return steps.map(function (action, index) {
     const note = notes && notes[index] ? " " + notes[index] : "";
-    return (index + 1) + ". " + describeAction(action) + note;
+    return (index + 1) + ". " + checklistLine(action) + note;
   });
 }
 
@@ -216,7 +216,7 @@ async function runSession(options) {
     if (outcome.plan && outcome.plan.say) say = outcome.plan.say;
     (outcome.plan && outcome.plan.lines || []).forEach(function (line) { lines.push(line); });
     (outcome.executed || []).forEach(function (action) {
-      const line = describeAction(action);
+      const line = checklistLine(action, unchanged ? "screen unchanged" : "screen updated");
       if (line && lines[lines.length - 1] !== line) lines.push(line);
     });
     if (opts.onProgress) await opts.onProgress({ status: "acting", plan: preview(say, lines, executed, false), executed: executed });
@@ -250,6 +250,8 @@ async function runListedSteps(goal, intent, opts, screenOf) {
   const source = intent.source === "model" ? "model" : "local";
   const notes = [];
   const executed = [];
+  const fast = opts.pace === "fast";
+  let cachedScreen = null;
   let say = intent.say || stepLines(steps, notes).join(", then ");
 
   for (let i = 0; i < steps.length; i += 1) {
@@ -258,7 +260,8 @@ async function runListedSteps(goal, intent, opts, screenOf) {
     if (signal && signal.aborted) {
       return { status: "stopped", plan: preview(say || "Stopped.", stepLines(steps, notes), executed, false, source), executed: executed };
     }
-    const before = await screenOf();
+    const before = fast && cachedScreen ? cachedScreen : await screenOf();
+    if (!cachedScreen) cachedScreen = before;
     const lines = stepLines(steps, notes);
     if (opts.onProgress) {
       await opts.onProgress({ status: "acting", plan: preview(say, lines, executed, false, source), executed: executed });
@@ -289,15 +292,17 @@ async function runListedSteps(goal, intent, opts, screenOf) {
       }));
     }
     executed.push.apply(executed, outcome.executed || []);
-    const after = await screenOf();
-    if (EFFECT.has(steps[i].op) && before.fingerprint && after && after.fingerprint === before.fingerprint) {
-      notes[i] = "(screen unchanged)";
+    if (!fast) {
+      const after = await screenOf();
+      if (EFFECT.has(steps[i].op) && before.fingerprint && after && after.fingerprint === before.fingerprint) {
+        notes[i] = "(screen unchanged)";
+      }
     }
     if (outcome.status === "stopped") {
       return { status: "stopped", plan: preview(say || "Stopped.", stepLines(steps, notes), executed, false, source), executed: executed };
     }
     if (i < steps.length - 1) {
-      const pause = steps[i].op === "open" ? 700 : steps[i].op === "type" ? 120 : 400;
+      const pause = steps[i].op === "open" ? 1200 : steps[i].op === "type" ? 200 : 400;
       await wait(pause);
     }
   }

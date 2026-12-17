@@ -59,3 +59,15 @@ A request whose every step is `open` of a known app or `type` uses the offline s
 ## The top card and the idle circle stayed on screen
 
 The command window is created hidden, is not always on top, and opens only from the tray Settings item. Idle shows no overlay. Ctrl+`, Ctrl+Shift+J, the tray, and "Hey Jal" show the water bubble. It fades about two seconds after the task ends. Jal does not call `minimize()`.
+
+## Box test of the cursor bubble
+
+A window manager had parked the transparent overlay away from the origin, and the cursor timer kept sending into a disposed frame, so the bubble sat near a fixed point and never followed. Jal now sets the overlay to the cursor display's work area after show, reads the bounds back, and places the cursor inside those bounds. The bubble eases toward that point while it is open.
+
+The cyan edge glow and the orb at the cursor are gone. Only the feathered bubble is drawn.
+
+On Linux under a window manager, Electron's cursor point stays put, so Jal reads the pointer with `xdotool` when that tool is installed and places the bubble from the window bounds it read back. Ctrl+` focuses the bubble with `xdotool windowfocus` on that same window. Windows keeps the screen-saver overlay and retries focus without that tool. Opening an app on Linux starts that program directly. `xdg-open` is only for http and https links, because a bare name is not a URL.
+
+Ctrl+` raises the overlay, focuses it, and focuses the type field again a moment later. On Windows the overlay stays at screen-saver level and uses the same focus retry. The field is a wrapping textarea. "Listening" is not drawn while the field is showing, and a long draft grows the bubble until it has to scroll.
+
+The cursor timer ignores a destroyed webContents or frame. Quiet audio under the energy threshold is sent as silence, and a transcript that is Chinese or other non-Latin noise is dropped. The two-second fade is no longer postponed while Jal is still speaking.

@@ -45,6 +45,15 @@ test("open rejects shell metacharacters and allows a normal app", () => {
   assert.deepEqual(mac.args, ["-a", "Calculator"]);
 });
 
+test("a screenshot is a capture command and a window snap is a super key", () => {
+  const shot = buildInvocation({ op: "screenshot" }, "linux", 1);
+  assert.equal(shot.command, "import");
+  const win = buildInvocation({ op: "screenshot" }, "win32", 1);
+  assert.match(win.args.join(" "), /PRTSC/);
+  const snap = buildInvocation({ op: "key", key: "left", mods: ["super"] }, "linux", 1);
+  assert.deepEqual(snap.args.slice(1), ["--clearmodifiers", "super+left"]);
+});
+
 test("typing is passed as data, not interpolated into the command line", () => {
   const invocation = buildInvocation({ op: "type", text: "hello $(rm)" }, "win32", 1);
   assert.equal(JSON.parse(invocation.input).text, "hello $(rm)");
