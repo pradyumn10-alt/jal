@@ -68,6 +68,8 @@ The cyan edge glow and the orb at the cursor are gone. Only the feathered bubble
 
 On Linux under a window manager, Electron's cursor point stays put, so Jal reads the pointer with `xdotool` when that tool is installed and places the bubble from the window bounds it read back. Ctrl+` focuses the bubble with `xdotool windowfocus` on that same window. Windows keeps the screen-saver overlay and retries focus without that tool. Opening an app on Linux starts that program directly. `xdg-open` is only for http and https links, because a bare name is not a URL.
 
+A key step is normalized more than once. The second pass used to read only `key` and drop `mods`, so `ctrl+a` became the letter a. `normalizeAction` now merges an existing `mods` list, and normalizing the same chord twice still yields ctrl+a.
+
 Ctrl+` raises the overlay, focuses it, and focuses the type field again a moment later. On Windows the overlay stays at screen-saver level and uses the same focus retry. The field is a wrapping textarea. "Listening" is not drawn while the field is showing, and a long draft grows the bubble until it has to scroll.
 
 The cursor timer ignores a destroyed webContents or frame. Quiet audio under the energy threshold is sent as silence, and a transcript that is Chinese or other non-Latin noise is dropped. The two-second fade is no longer postponed while Jal is still speaking.

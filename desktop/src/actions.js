@@ -102,8 +102,18 @@ function normalizeAction(raw) {
   if (op === "key") {
     const parsed = parseKey(raw.key || raw.text || "");
     if (!parsed) return null;
+    const mods = [];
+    function addMod(part) {
+      const name = part === "control" ? "ctrl" : part === "command" || part === "meta" ? "cmd" : part === "option" ? "alt" : part === "win" ? "super" : part;
+      if (["ctrl", "cmd", "alt", "shift", "super"].indexOf(name) === -1) return;
+      if (mods.indexOf(name) === -1) mods.push(name);
+    }
+    (Array.isArray(raw.mods) ? raw.mods : []).forEach(function (part) {
+      addMod(String(part || "").trim().toLowerCase());
+    });
+    parsed.mods.forEach(addMod);
     action.key = parsed.id;
-    action.mods = parsed.mods;
+    action.mods = mods;
   }
   if (op === "wait") {
     const ms = Number(raw.ms || raw.duration || 200);
